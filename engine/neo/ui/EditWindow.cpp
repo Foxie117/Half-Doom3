@@ -205,6 +205,14 @@ const char *idEditWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 		return ret;
 	}
 
+	// D3HL2: the wheel scrolls wrapped text (the PDA's mail)
+	if ( wrap && event->evType == SE_KEY && event->evValue2 && ( event->evValue == K_MWHEELUP || event->evValue == K_MWHEELDOWN ) ) {
+		// SetValue doesn't clamp: past the ends the text would shake
+		float scrolled = scroller->GetValue() + ( event->evValue == K_MWHEELDOWN ? 3.0f : -3.0f );
+		scroller->SetValue( idMath::ClampFloat( scroller->GetLow(), scroller->GetHigh(), scrolled ) );
+		return "";
+	}
+
 	idStr::Copynz( buffer, text.c_str(), sizeof( buffer ) );
 	int key = event->evValue;
 	int len = text.Length();
@@ -458,8 +466,10 @@ This is the same as in idListWindow
 */
 void idEditWindow::InitScroller( bool horizontal )
 {
-	const char *thumbImage = "guis/assets/scrollbar_thumb.tga";
-	const char *barImage = "guis/assets/scrollbarv.tga";
+	// D3HL2: the PDA's look (tools/build_pda.py)
+	const bool hl2Pda = idStr::Icmp( gui->GetSourceFile(), "guis/pda.gui" ) == 0;
+	const char *thumbImage = hl2Pda ? "guis/assets/hl2hud/steam_thumb.tga" : "guis/assets/scrollbar_thumb.tga";
+	const char *barImage = hl2Pda ? "guis/assets/hl2hud/steam_track.tga" : "guis/assets/scrollbarv.tga";
 	const char *scrollerName = "_scrollerWinV";
 
 	if (horizontal) {

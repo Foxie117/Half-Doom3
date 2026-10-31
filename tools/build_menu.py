@@ -156,7 +156,8 @@ def rollover():
 
 def text(name, x, y, w, h, s, px=18, bold=False, color=OFF, align=0, props=()):
     return W(name, rect(x, y, w, h), 'text\t\t"%s"' % s, 'font\t\t"%s"' % (FONTB if bold else FONT),
-             'textscale\t%s' % ts(px), 'textalign\t%d' % align, 'forecolor\t%s' % color, 'noevents\t1', *props)
+             'textscale\t%s' % ts(px), 'textalign\t%d' % align, 'forecolor\t%s' % color, 'noevents\t1',
+             'noclip\t1', *props)      # the box is the line height: tails of p, g, y hang below it
 
 
 PX = '"gui::hl2_px"'
@@ -369,7 +370,8 @@ def main_menu():
 
 
 def new_game_dialog():
-    """CNewGameDialog: three chapters a page, the selected one framed in orange; More > / < Back"""
+    """CNewGameDialog: three chapters a page, the selected one framed in orange; More > / < Back. Chapters not reached
+    yet stay in the list as HL2's disabled panels: grey number and frame, no name, the picture at half alpha"""
     w, h = 600, 294
     kids = [line('NGTop', 23, 33, 550, BRIGHT), line('NGBottom', 23, 236, 550, BRIGHT)]
     pages = (len(CHAPTERS) + 2) // 3
@@ -377,27 +379,32 @@ def new_game_dialog():
         slot = (i - 1) % 3
         page = (i - 1) // 3
         x = 31 + slot * 184
-        vis = '("gui::ng_page" == %d && "gui::hl2_chapters" >= %d)' % (page, i)
+        vis = '("gui::ng_page" == %d)' % page
         sel = '("gui::ng_sel" == %d)' % i
+        open_ = '("gui::hl2_chapters" >= %d)' % i
         col = '1, 1 - 0.392 * %s, 1 - %s, 1' % (sel, sel)
+        grey = '0.25 + 0.75 * %s' % open_         # NewGame.DisabledColor 128 128 128 196
+        num_col = '%s, %s, %s, 0.77 + 0.23 * %s' % (
+            '( %s ) * ( %s )' % (grey, '1'), '( %s ) * ( 1 - 0.392 * %s )' % (grey, sel),
+            '( %s ) * ( 1 - %s )' % (grey, sel), open_)
         name = 'NGCh%d' % i
         kids.append(W(name, rect(x, 49, 168, 152), 'visible\t' + vis,
-                      ev('onAction', click(), 'set "gui::ng_sel" "%d" ;' % i), kids=[
+                      ev('onAction', 'if ("gui::hl2_chapters" >= %d) {' % i, '\t' + click(),
+                         '\tset "gui::ng_sel" "%d" ;' % i, '}'), kids=[
                           text(name + 'Num', 0, 0, 168, 14, 'CHAPTER %d' % i, px=13, bold=True,
-                               props=['forecolor\t' + col]),
+                               props=['forecolor\t' + num_col]),
                           text(name + 'Name', 0, 16, 168, 14, title.upper(), px=13 if len(title) <= 18 else 11, bold=True,
-                               props=['forecolor\t' + col]),
-                          W(name + 'Frame', rect(0, 33, 168, 105), 'backcolor\t%s, %s, %s, 1' % (
-                              '%s' % sel, '0.608 * %s' % sel, '0'), 'noevents\t1'),
+                               props=['forecolor\t' + col.rsplit(',', 1)[0] + ', ' + open_]),
+                          W(name + 'Frame', rect(0, 33, 168, 105), 'backcolor\t%s, %s, %s, %s' % (
+                              '%s + 0.5 * ( 1 - %s )' % (sel, open_), '0.608 * %s + 0.5 * ( 1 - %s )' % (sel, open_),
+                              '0.5 * ( 1 - %s )' % open_, '1 - 0.23 * ( 1 - %s )' % open_), 'noevents\t1'),
                           W(name + 'Shot', rect(8, 41, 152, 89), 'background\t"%s/chapter_%s"' % (ASSETS, m),
-                            'matcolor\t1, 1, 1, 1', 'noevents\t1')]))
-    page_sets = ['if ("gui::ng_page" == %d) { set "gui::ng_page" "%d" ; set "gui::ng_sel" "%d" ; }'
-                 % (p, p + 1, (p + 1) * 3 + 1) for p in range(pages - 1)]
-    back_sets = ['if ("gui::ng_page" == %d) { set "gui::ng_page" "%d" ; set "gui::ng_sel" "%d" ; }'
-                 % (p, p - 1, (p - 1) * 3 + 1) for p in range(1, pages)]
+                            'matcolor\t1, 1, 1, 0.5 + 0.5 * %s' % open_, 'noevents\t1')]))
+    page_sets = ['if ("gui::ng_page" == %d) { set "gui::ng_page" "%d" ; }' % (p, p + 1) for p in range(pages - 1)]
+    back_sets = ['if ("gui::ng_page" == %d) { set "gui::ng_page" "%d" ; }' % (p, p - 1) for p in range(1, pages)]
     # Doom's "if" runs every matching branch in order: page changes from the last page down so one step is taken
     kids.append(button('NGMore', 500, 199, 72, 24, 'More >', list(reversed(page_sets)),
-                       visible='("gui::hl2_chapters" > ("gui::ng_page" + 1) * 3)'))
+                       visible='("gui::ng_page" < %d)' % (pages - 1)))
     kids.append(button('NGBack', 23, 199, 72, 24, '< Back', back_sets, visible='("gui::ng_page" > 0)'))
     start = ['if ("gui::ng_sel" == %d) { set "cmd" "startGame game/%s" ; }' % (i, m)
              for i, (m, _) in enumerate(CHAPTERS, start=1)]
@@ -623,14 +630,15 @@ def options_pages():
 
     # Video (OptionsSubVideo); the resolution and display mode need a video restart (Apply)
     # dhewm3's r_vidModes (renderer/RenderSystem_init.cpp)
-    modes = [('Desktop', -2), ('Custom', -1), ('640 x 480', 3), ('800 x 600', 4), ('1024 x 768', 5), ('1280 x 1024', 7), ('1600 x 1200', 8),
+    modes = [('640 x 480', 3), ('800 x 600', 4), ('1024 x 768', 5), ('1280 x 1024', 7), ('1600 x 1200', 8),
              ('1280 x 720', 9), ('1366 x 768', 10), ('1440 x 900', 11), ('1600 x 900', 13), ('1680 x 1050', 14),
-             ('1920 x 1080', 15), ('1920 x 1200', 16), ('2560 x 1440', 23), ('3840 x 2160', 20)]
+             ('1920 x 1080', 15), ('1920 x 1200', 16), ('2560 x 1440', 23), ('3840 x 2160', 20),
+             ('2560 x 1080', 26), ('3440 x 1440', 27)]     # same list: R_HL2DefaultMode
     kids = [text('VIResLabel', 35, 26, 160, 16, 'Resolution', px=17, color=DULL),
             combo('VIRes', 35, 44, 175, 'r_mode', ';'.join(m for m, _ in modes), values=';'.join(str(v) for _, v in modes),
                   extra=['set "gui::vid_restart" "1" ;']),
             text('VIModeLabel', 258, 26, 160, 16, 'Display mode', px=17, color=DULL),
-            combo('VIMode', 258, 44, 180, 'r_fullscreen', 'Run in a window;Fullscreen', values='0;1',
+            combo('VIMode', 258, 44, 180, 'r_fullscreen', 'Run in a window;Fullscreen;Run in a window (no border)', values='0;1;2',
                   extra=['set "gui::vid_restart" "1" ;']),
             text('VIBrightLabel', 35, 98, 160, 16, 'Brightness', px=17, color=DULL),
             slider('VIBright', 35, 116, 175, 'r_brightness', 0.5, 2.0, 0.1, labels=('Dark', 'Bright')),
@@ -1024,11 +1032,20 @@ def loading_guis(base, mod):
         kids += [dialog, plaque]
         open(os.path.join(out_dir, m + '.gui'), 'w', encoding='latin1', newline='\n').write(desktop(kids))
     # a level change and the reload after death: HL2 shows LOADING in the middle of the screen (here on black)
-    tw = 200
-    loading = W('LDText', 'rect\t\t%g, %g, %s, %s' % (320 - tw * U / 2, 240 - 15 * U, u(tw), u(30)),
-                'text\t\t"LOADING"', 'font\t\t"%s"' % FONT_MENU, 'textscale\t%s' % ts(24), 'textalign\t1',
-                'forecolor\t' + OFF, 'cstAnchor\t4', 'noevents\t1')
-    open(os.path.join(out_dir, 'transition.gui'), 'w', encoding='latin1', newline='\n').write(desktop([loading]))
+    # a dark rounded panel, the white bold word in its middle (user's HL2 screenshot: 190 x 70 at 1080p)
+    tw, th = 126, 47
+    scale = 4
+    box = Image.new('L', (tw * scale, th * scale), 0)
+    ImageDraw.Draw(box).rounded_rectangle((0, 0, tw * scale - 1, th * scale - 1), radius=5 * scale, fill=255)
+    panel = Image.new('RGBA', box.size, (255, 255, 255, 0))
+    panel.putalpha(box)
+    panel.save(os.path.join(mod, ASSETS, 'loading_box.tga'))
+    loading = [W('LDBox', 'rect\t\t%g, %g, %s, %s' % (320 - tw * U / 2, 240 - th * U / 2, u(tw), u(th)),
+                 'background\t"%s/loading_box"' % ASSETS, 'matcolor\t0.16, 0.16, 0.16, 0.75', 'cstAnchor\t4', 'noevents\t1'),
+               W('LDText', 'rect\t\t%g, %g, %s, %s' % (320 - tw * U / 2, 240 - 11 * U, u(tw), u(24)),
+                 'text\t\t"LOADING"', 'font\t\t"%s"' % FONT_MENU, 'textscale\t%s' % ts(16), 'textalign\t1',
+                 'forecolor\t' + WHITE, 'cstAnchor\t4', 'noevents\t1')]
+    open(os.path.join(out_dir, 'transition.gui'), 'w', encoding='latin1', newline='\n').write(desktop(loading))
     print('loading guis:', len(maps) + 2)
 
 

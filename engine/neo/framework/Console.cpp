@@ -149,12 +149,20 @@ private:
 	bool				HL2Cursor( float &x, float &y ) const;
 	bool				HL2Press( void );
 	void				HL2Track( float screenW, float screenH );
+	// the completion list under the entry line (vgui CConsolePanel)
+	idStrList			hl2Matches;
+	idStr				hl2MatchFor;
+	int					hl2MatchSel;		// -1: none; a static object starts at 0, HL2UpdateMatches sets it
+	void				HL2UpdateMatches( void );
+	bool				HL2MatchKey( int key );
+	void				DrawHL2Matches( float x, float y, float w );
 };
 
 // D3HL2
 static idCVar con_hl2Style( "con_hl2Style", "1", CVAR_SYSTEM | CVAR_BOOL | CVAR_ARCHIVE, "D3HL2: draw the console as Half-Life 2's console window" );
 
 static idCVar con_hl2Rect( "con_hl2Rect", "", CVAR_SYSTEM | CVAR_ARCHIVE, "D3HL2: the console window: x y width height, 1280x720 units" );
+static const int HL2_MATCHES_SHOWN = 12;
 enum { HL2DRAG_MOVE = 1, HL2DRAG_RIGHT = 2, HL2DRAG_BOTTOM = 4, HL2DRAG_LEFT = 8, HL2DRAG_TOP = 16 };
 
 static idConsoleLocal localConsole;
@@ -657,6 +665,10 @@ void idConsoleLocal::KeyDownEvent( int key ) {
 	// ctrl-L clears screen
 	if ( key == 'l' && idKeyInput::IsDown( K_CTRL ) ) {
 		Clear();
+		return;
+	}
+
+	if ( HL2MatchKey( key ) ) {
 		return;
 	}
 
@@ -1317,6 +1329,101 @@ float idConsoleLocal::HL2Text( const fontInfoEx_t &font, const char *s, float x,
 	return x;
 }
 
+static idStrList *hl2MatchList;
+static const char *hl2MatchPrefix;
+
+static void HL2AddMatch( const char *name ) {
+	if ( idStr::Icmpn( name, hl2MatchPrefix, idStr::Length( hl2MatchPrefix ) ) == 0 ) {
+		hl2MatchList->AddUnique( name );
+	}
+}
+
+/*
+==============
+idConsoleLocal::HL2UpdateMatches
+
+The commands and cvars starting with what is typed, while the first word is being typed
+==============
+*/
+void idConsoleLocal::HL2UpdateMatches( void ) {
+	const char *typed = consoleField.GetBuffer();
+	if ( hl2MatchFor.Cmp( typed ) == 0 ) {
+		return;
+	}
+	hl2MatchFor = typed;
+	hl2MatchSel = -1;
+	hl2Matches.Clear();
+	if ( !typed[0] ) {
+		return;
+	}
+	hl2MatchList = &hl2Matches;
+	hl2MatchPrefix = typed;
+	if ( strchr( typed, ' ' ) ) {
+		// the argument: map names, cvar values
+		cmdSystem->ArgCompletion( typed, HL2AddMatch );
+		cvarSystem->ArgCompletion( typed, HL2AddMatch );
+	} else {
+		cmdSystem->CommandCompletion( HL2AddMatch );
+		cvarSystem->CommandCompletion( HL2AddMatch );
+	}
+	hl2Matches.Sort();
+}
+
+/*
+==============
+idConsoleLocal::HL2MatchKey
+
+Arrows walk the list, Enter and Tab take the entry
+==============
+*/
+bool idConsoleLocal::HL2MatchKey( int key ) {
+	if ( !con_hl2Style.GetBool() || !hl2Fonts || !hl2Matches.Num() ) {
+		return false;
+	}
+	if ( key == K_DOWNARROW ) {
+		hl2MatchSel = Min( hl2MatchSel + 1, hl2Matches.Num() - 1 );
+		return true;
+	}
+	if ( key == K_UPARROW && hl2MatchSel >= 0 ) {
+		hl2MatchSel--;
+		return true;
+	}
+	if ( key == K_TAB || ( hl2MatchSel >= 0 && ( key == K_ENTER || key == K_KP_ENTER ) ) ) {
+		idStr chosen = hl2Matches[ Max( hl2MatchSel, 0 ) ];
+		if ( !strchr( chosen.c_str(), ' ' ) ) {
+			chosen += " ";			// a command: its argument comes next
+		}
+		consoleField.SetBuffer( chosen );
+		consoleField.SetCursor( chosen.Length() );
+		return true;
+	}
+	return false;
+}
+
+void idConsoleLocal::DrawHL2Matches( float x, float y, float w ) {
+	const int shown = Min( hl2Matches.Num(), HL2_MATCHES_SHOWN );
+	const float row = 15.0f;
+	if ( !shown ) {
+		return;
+	}
+	HL2Rect( x, y, w, shown * row + 4, idVec4( 0.18f, 0.18f, 0.18f, 0.97f ) );
+	HL2Bevel( x, y, w, shown * row + 4, true );
+	// the list follows the selection
+	const int first = Max( 0, hl2MatchSel - shown + 1 );
+	for ( int i = 0; i < shown; i++ ) {
+		float top = y + 2 + i * row;
+		if ( first + i == hl2MatchSel ) {
+			HL2Rect( x + 1, top, w - 2, row, idVec4( 1.0f, 0.608f, 0.0f, 0.6f ) );
+		}
+		const char *name = hl2Matches[ first + i ];
+		HL2Text( hl2Font, name, x + 6, top + 11, 11.0f, hl2Off, x + w * 0.65f );
+		const char *value = cvarSystem->GetCVarString( name );
+		if ( value[0] ) {
+			HL2Text( hl2Font, value, x + w * 0.68f, top + 11, 11.0f, idVec4( 0.7f, 0.7f, 0.7f, 1.0f ), x + w - 4 );
+		}
+	}
+}
+
 bool idConsoleLocal::HL2Cursor( float &x, float &y ) const {
 	idUserInterface *gui = sessLocal.GetActiveMenu();
 	if ( !gui ) {
@@ -1471,6 +1578,8 @@ void idConsoleLocal::DrawHL2Console( bool fullScreen ) {
 	float sx = ex + ew + 10;
 	HL2Bevel( sx, ey, 72, eh + 2, true );
 	HL2Text( hl2FontUi, "Submit", sx + 20, ey + 16, 16.0f, colorWhite, sx + 72 );
+	HL2UpdateMatches();
+	DrawHL2Matches( ex, ey + eh + 3, ew );
 	// the resize grip
 	for ( int i = 0; i < 3; i++ ) {
 		for ( int j = 0; j <= i; j++ ) {

@@ -258,6 +258,7 @@ public:
 
 	virtual bool Parse(idParser *src, bool rebuild = true);
 	virtual const char *HandleEvent(const sysEvent_t *event, bool *updateVisuals);
+	idWindow *HL2WheelTarget( float x, float y );	// D3HL2
 	void	CalcRects(float x, float y);
 	virtual void Redraw(float x, float y);
 

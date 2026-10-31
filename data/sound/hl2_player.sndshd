@@ -34,3 +34,30 @@ hl2_hl2player_pickupweapon {
 	volume		-1.9
 	sound/hl2/items/ammo_pickup.wav
 }
+
+hl2_player_falldamage {
+	minDistance	10
+	maxDistance	30
+	volume		0
+	no_dups
+	sound/hl2/player/pl_fallpain1.wav
+	sound/hl2/player/pl_fallpain3.wav
+}
+
+hl2_flesh_bulletimpact {
+	minDistance	10
+	maxDistance	30
+	volume		0
+	no_dups
+	sound/hl2/physics/flesh/flesh_impact_bullet1.wav
+	sound/hl2/physics/flesh/flesh_impact_bullet2.wav
+	sound/hl2/physics/flesh/flesh_impact_bullet3.wav
+	sound/hl2/physics/flesh/flesh_impact_bullet4.wav
+	sound/hl2/physics/flesh/flesh_impact_bullet5.wav
+}
+
+hl2_suit_song {
+	global
+	volume		9
+	sound/hl2/music/hl1_song11.wav
+}

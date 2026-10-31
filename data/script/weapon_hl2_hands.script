@@ -1,0 +1,41 @@
+/***********************************************************************
+
+weapon_hl2_hands.script: Gordon looks at the suit's gloves (v_hands, sequence admire), played once when the first
+PDA brings the suit. idPlayer::HL2Admire selects this weapon and the PDA after it. Not in the weapon selector.
+
+***********************************************************************/
+
+object weapon_hl2_hands : weapon_base {
+	void		init();
+	void		Raise();
+	void		Lower();
+	void		Idle();
+};
+
+void weapon_hl2_hands::init() {
+	weaponState( "Raise", 0 );
+}
+
+void weapon_hl2_hands::Raise() {
+	weaponRising();
+	playAnim( ANIMCHANNEL_ALL, "raise" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_hands::Idle() {
+	weaponReady();
+	while( 1 ) {
+		if ( WEAPON_LOWERWEAPON ) {
+			weaponState( "Lower", 0 );
+		}
+		waitFrame();
+	}
+}
+
+void weapon_hl2_hands::Lower() {
+	weaponLowering();
+	weaponHolstered();
+	waitUntil( WEAPON_RAISEWEAPON );
+	weaponState( "Raise", 0 );
+}

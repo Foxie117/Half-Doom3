@@ -440,8 +440,10 @@ This is the same as in idEditWindow
 */
 void idListWindow::InitScroller( bool horizontal )
 {
-	const char *thumbImage = "guis/assets/scrollbar_thumb.tga";
-	const char *barImage = "guis/assets/scrollbarv.tga";
+	// D3HL2: the PDA's look (tools/build_pda.py)
+	const bool hl2Pda = idStr::Icmp( gui->GetSourceFile(), "guis/pda.gui" ) == 0;
+	const char *thumbImage = hl2Pda ? "guis/assets/hl2hud/steam_thumb.tga" : "guis/assets/scrollbar_thumb.tga";
+	const char *barImage = hl2Pda ? "guis/assets/hl2hud/steam_track.tga" : "guis/assets/scrollbarv.tga";
 	const char *scrollerName = "_scrollerWinV";
 
 	if (horizontal) {
@@ -518,8 +520,8 @@ void idListWindow::Draw(int time, float x, float y) {
 		}
 		rect.h = lineHeight + pixelOffset;
 		rect.y --;
-		// D3HL2: the text in the middle of a taller row
-		float textShift = rowHeight > 0.0f ? ( rowHeight - GetMaxCharHeight() ) * 0.5f : 0.0f;
+		// D3HL2: the text in the middle of a taller row; the selection bar sits pixelOffset lower than the row
+		float textShift = rowHeight > 0.0f ? ( rowHeight - GetMaxCharHeight() ) * 0.5f + pixelOffset : 0.0f;
 		rect.y += textShift;
 
 		if ( tabInfo.Num() > 0 ) {

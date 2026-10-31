@@ -96,6 +96,10 @@ If you have questions concerning this license or the applicable additional terms
 // 18: dhewm3 with CstDoom3 anchored window support - can still read v16 and v17, unless gamedata changed
 #define SAVEGAME_VERSION				18
 
+// D3HL2: the name saves carry. Add 1 whenever a change breaks old saves (any change of a gui or of a saved field): saves
+// with another name are listed in red in Load Game and don't load
+#define D3HL2_SAVE_NAME					"Half Doom 3 save 2"
+
 // <= Doom v1.1: 1. no DS_VERSION token ( default )
 // Doom v1.2: 2
 #define RENDERDEMO_VERSION				2

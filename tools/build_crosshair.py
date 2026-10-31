@@ -24,6 +24,10 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import port_viewmodels  # noqa: E402
+import vtf  # noqa: E402
+
 SS = 4                     # supersampling of the arc images
 QI_TALL = 57               # QuickInfo cell height the arc images are rendered at (x SS)
 K = 39.0 / 35.0            # screen px per QuickInfo cell px at 720p (ink 35 cell px -> 39 px measured)
@@ -31,6 +35,9 @@ U = 480.0 / 720.0          # 640x480 units per screen px at 720p
 NORMAL = (1.0, 208 / 255.0, 64 / 255.0)
 CAUTION = (1.0, 48 / 255.0, 0.0)
 QI_ALPHA = 138 / 255.0
+
+
+ZOOM_W, ZOOM_H = 1024, 480     # the reticle image in 640x480 units, wide enough for any screen
 
 
 def font_for_tall(ttf, tall):
@@ -104,6 +111,52 @@ def arc(name, x, y, w, h, full, empty, fraction, warn):
 '''
 
 
+def zoom_images(resource, assets):
+    """the suit zoom (hl2/hud_zoom.cpp, hudlayout.res HudZoom): reticle at scale 1 on one image, 2 px per 640x480 unit, and
+    the darkened edges: vgui/zoom in four mirrored corners"""
+    w, h = ZOOM_W * 2, ZOOM_H * 2
+    yy, xx = np.mgrid[0:h, 0:w]
+    d = np.hypot(xx + 0.5 - w / 2, yy + 0.5 - h / 2) / 2
+    alpha = np.maximum(np.clip(1 - abs(d - 66), 0, 1), np.clip(1 - abs(d - 74), 0, 1))
+    img = (alpha * 255).astype(np.uint8)
+    for n in range(2, ZOOM_W // 32 + 1):
+        for x in (w // 2 - n * 32, w // 2 + n * 32):
+            img[h // 2 - 8:h // 2 + 8, x:x + 2] = 255
+    rgba = np.zeros((h, w, 4), dtype=np.uint8)
+    rgba[..., :3] = 255
+    rgba[..., 3] = img
+    Image.fromarray(rgba, 'RGBA').save(os.path.join(assets, 'zoom_reticle.tga'))
+
+    vpks = port_viewmodels.Vpks(os.path.dirname(resource.rstrip('/\\')))
+    tex = vtf.decode(vpks.get('materials/vgui/zoom.vtf'))[0]
+    tex = np.asarray(tex)
+    a = tex[..., 3] if tex.shape[2] == 4 and tex[..., 3].min() < 250 else tex[..., :3].mean(axis=2).astype(np.uint8)
+    top = np.concatenate([a[:, ::-1], a], axis=1)
+    full = np.concatenate([top, top[::-1]], axis=0)
+    rgba = np.zeros(full.shape + (4,), dtype=np.uint8)
+    rgba[..., 3] = full
+    Image.fromarray(rgba, 'RGBA').save(os.path.join(assets, 'zoom_edges.tga'))
+
+
+def zoom_windows():
+    a = '"gui::hl2_zoom_alpha"'
+    z = '"gui::hl2_zoom_scale"'
+    return f'''
+		windowDef HL2ZoomEdges {{
+			rect		0, 0, 640, 480
+			visible		({a} > 0)
+			background	"guis/assets/hl2hud/zoom_edges"
+			matcolor	0, 0, 0, {a}
+		}}
+		windowDef HL2ZoomReticle {{
+			rect		320 - {ZOOM_W / 2} * {z}, 240 - {ZOOM_H / 2} * {z}, {ZOOM_W} * {z}, {ZOOM_H} * {z}
+			visible		({a} > 0)
+			cstAnchor	4
+			background	"guis/assets/hl2hud/zoom_reticle"
+			matcolor	1, 0.863, 0, {a} * 0.251
+		}}'''
+
+
 def main(resource, mod):
     assets = os.path.join(mod, 'guis', 'assets', 'hl2hud')
     os.makedirs(assets, exist_ok=True)
@@ -126,6 +179,8 @@ def main(resource, mod):
     Image.fromarray(rgba, 'RGBA').save(os.path.join(assets, 'xhair_q.tga'))
     qw = qh = XS * U
     qx, qy = 320 - qw / 2, 240 - qh / 2
+
+    zoom_images(resource, assets)
 
     # quickinfo arcs: whole cells (the fractions are of the cell height), supersampled
     cross = os.path.join(resource, 'hl2crosshairs.ttf')
@@ -157,6 +212,7 @@ windowDef Desktop {{
 			background	"guis/assets/hl2hud/xhair_q"
 			matcolor	1, 1, 1, 1
 		}}
+{zoom_windows()}
 {arc('HL2QIHealth', left, top, w, h, 'qi_left_full', 'qi_left_empty', 'hl2_qi_health', 'hl2_qi_health_warn')}
 {arc('HL2QIAmmo', right, top, w, h, 'qi_right_full', 'qi_right_empty', 'hl2_qi_ammo', 'hl2_qi_ammo_warn')}
 	}}

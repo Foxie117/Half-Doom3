@@ -1985,7 +1985,7 @@ bool idSessionLocal::SaveGame( const char *saveName, bool autosave, const char* 
 	// Game Name / Version / Map Name / Persistant Player Info
 
 	// game
-	const char *gamename = GAME_NAME;
+	const char *gamename = D3HL2_SAVE_NAME;
 	fileOut->WriteString( gamename );
 
 	// version
@@ -2109,8 +2109,9 @@ bool idSessionLocal::LoadGame( const char *saveName ) {
 	savegameFile->ReadString( gamename );
 
 	// if this isn't a savegame for the correct game, abort loadgame
-	if ( ! (gamename == GAME_NAME || gamename == "DOOM 3") ) {
+	if ( gamename != D3HL2_SAVE_NAME ) {
 		common->Warning( "Attempted to load an invalid savegame: %s", in.c_str() );
+		MessageBox( MSG_OK, "This save was made by an older version of the game and can't be loaded.", "Half Doom 3", true );
 
 		loadingSaveGame = false;
 		fileSystem->CloseFile( savegameFile );

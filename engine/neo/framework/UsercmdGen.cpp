@@ -432,6 +432,8 @@ idCVar idUsercmdGenLocal::in_alwaysRun( "in_alwaysRun", "0", CVAR_SYSTEM | CVAR_
 idCVar idUsercmdGenLocal::in_toggleRun( "in_toggleRun", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "pressing _speed button toggles run on/off - only in MP, unless in_allowAlwaysRunInSP is set" );
 idCVar idUsercmdGenLocal::in_toggleCrouch( "in_toggleCrouch", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "pressing _movedown button toggles player crouching/standing" );
 idCVar idUsercmdGenLocal::in_toggleZoom( "in_toggleZoom", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "pressing _zoom button toggles zoom on/off" );
+// D3HL2: the game keeps this at fov / default fov: the mouse slows down with a zoom, as HL2's zoom_sensitivity_ratio 1
+static idCVar in_hl2FovScale( "in_hl2FovScale", "1", CVAR_SYSTEM | CVAR_FLOAT, "set by the game" );
 idCVar idUsercmdGenLocal::sensitivity( "sensitivity", "5", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT, "mouse view sensitivity" );
 idCVar idUsercmdGenLocal::m_pitch( "m_pitch", "0.022", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT, "mouse pitch scale" );
 idCVar idUsercmdGenLocal::m_yaw( "m_yaw", "0.022", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_FLOAT, "mouse yaw scale" );
@@ -690,8 +692,8 @@ void idUsercmdGenLocal::MouseMove( void ) {
 		//mx = my = 0;
 	}
 
-	mx *= sensitivity.GetFloat();
-	my *= sensitivity.GetFloat();
+	mx *= sensitivity.GetFloat() * in_hl2FovScale.GetFloat();
+	my *= sensitivity.GetFloat() * in_hl2FovScale.GetFloat();
 
 	if ( m_showMouseRate.GetBool() ) {
 		Sys_DebugPrintf( "[%3i %3i  = %5.1f %5.1f = %5.1f %5.1f] ", mouseDx, mouseDy, mx, my, strafeMx, strafeMy );

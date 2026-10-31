@@ -22,7 +22,6 @@ sys.path.insert(0, os.path.join(HERE, 'tools'))
 
 STEAM_DOOM = r'C:\Program Files (x86)\Steam\steamapps\common\Doom 3'
 STEAM_HL2 = r'C:\Program Files (x86)\Steam\steamapps\common\Half-Life 2'
-TESTED_HL2_BUILD = '8491853'
 GAME_EXE = 'HalfDoom3.exe'
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
@@ -52,14 +51,9 @@ def check_hl2(path):
     return None
 
 
-def hl2_build(path):
-    try:
-        for line in open(os.path.join(path, 'hl2', 'steam.inf')):
-            if line.startswith('PatchVersion='):
-                return line.split('=')[1].strip()
-    except OSError:
-        pass
-    return ''
+def hl2_legacy(path):
+    """the 20th Anniversary Update merged the episodes in"""
+    return not os.path.isdir(os.path.join(path, 'ep2'))
 
 
 def copy_base(doom, out):
@@ -209,9 +203,8 @@ def gui():
         if err:
             messagebox.showerror('Half Doom 3', err)
             return
-        build = hl2_build(hl2)
-        if build != TESTED_HL2_BUILD and not messagebox.askyesno(
-                'Half Doom 3', 'Half-Life 2 build %s is not the tested one.\nIn Steam choose the beta branch steam_legacy.\n\nContinue anyway?' % build):
+        if not hl2_legacy(hl2) and not messagebox.askyesno(
+                'Half Doom 3', 'This Half-Life 2 is not the Steam Legacy version.\nIn Steam choose the beta branch steam_legacy.\n\nContinue anyway?'):
             return
         button.configure(state='disabled', text='Installing...')
         Out.steps = 0

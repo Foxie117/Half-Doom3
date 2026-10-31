@@ -218,6 +218,19 @@ void idSessionLocal::SetSaveGameGuiVars( void ) {
 		name += date;
 
 		name.RemoveColors();	// D3HL2: HL2 lists are one colour (the autosaves' yellow prefix)
+
+		// D3HL2: saves of an older version in red, they won't load (idSessionLocal::LoadGame)
+		idStr game = cvarSystem->GetCVarString( "fs_game" );
+		idFile *saved = fileSystem->OpenFileRead( va( "savegames/%s.save", loadGameList[i].c_str() ), true, game.Length() ? game.c_str() : NULL );
+		if ( saved ) {
+			idStr savedName;
+			saved->ReadString( savedName );
+			fileSystem->CloseFile( saved );
+			if ( savedName != D3HL2_SAVE_NAME ) {
+				name = "^1" + name;
+				name.Replace( "\t", "\t^1" );
+			}
+		}
 		guiActive->SetStateString( va("loadgame_item_%i", i), name);
 	}
 	guiActive->DeleteStateVar( va("loadgame_item_%i", fileList.Num()) );
@@ -1263,6 +1276,12 @@ void idSessionLocal::GuiFrameEvents() {
 	const char	*cmd;
 	sysEvent_t  ev;
 	idUserInterface	*gui;
+
+	// D3HL2: g_hl2Chapters typed in the console counts at once
+	if ( guiMainMenu && guiMainMenu->State().GetInt( "hl2_chapters" ) != cvarSystem->GetCVarInteger( "g_hl2Chapters" ) ) {
+		guiMainMenu->SetStateInt( "hl2_chapters", cvarSystem->GetCVarInteger( "g_hl2Chapters" ) );
+		guiMainMenu->StateChanged( com_frameTime );
+	}
 
 	// DG: if joy_gamepadLayout changes, the binding names in the main/controls menu must be updated
 	if ( joy_gamepadLayout.IsModified() ) {

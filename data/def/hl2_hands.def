@@ -1,0 +1,26 @@
+/***********************************************************************
+
+	hl2_hands.def: the suit-up look at the hands (script weapon_hl2_hands)
+
+***********************************************************************/
+
+entityDef weapon_hl2_hands {
+	"model_view"				"viewmodel_hl2_hands"
+	"inv_name"					"Hands"
+	"inv_weapon"				"weapon_hl2_hands"
+	"weapon_scriptobject"		"weapon_hl2_hands"
+	"ammoType"					""
+	"ammoRequired"				"0"
+	"clipSize"					"0"
+	"silent_fire"				"1"
+	"hide_time"					"0"
+	"hide_distance"				"0"
+	"hl2_admire_ms"				"4467"
+}
+
+model viewmodel_hl2_hands {
+	mesh		models/md5/weapons/hl2_hands_view/v_hands.md5mesh
+	anim raise	models/md5/weapons/hl2_hands_view/admire.md5anim
+	anim idle	models/md5/weapons/hl2_hands_view/admire.md5anim
+	anim putaway	models/md5/weapons/hl2_hands_view/admire.md5anim
+}

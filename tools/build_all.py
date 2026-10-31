@@ -20,7 +20,8 @@ sys.path.insert(0, HERE)
 import build_crosshair  # noqa: E402
 import build_damage  # noqa: E402
 import build_hev  # noqa: E402
-import build_hev_arms  # noqa: E402
+import build_hl2_arms  # noqa: E402
+import build_pda  # noqa: E402
 import build_hud  # noqa: E402
 import build_menu  # noqa: E402
 import build_sprites  # noqa: E402
@@ -125,7 +126,8 @@ def main(doom, hl2, mod):
     build_hud.main(base, mod)
     build_crosshair.main(resource, mod)
     build_damage.main(mod)
-    build_hev_arms.main(base, mod)
+    build_hl2_arms.main(base, mod)
+    build_pda.main(base, mod)
     step('menu')
     build_menu.main(base, game, mod)
     print('done', mod)

@@ -1031,6 +1031,11 @@ idPlayer::idPlayer() {
 	hl2HistorySlot			= 0;
 	hl2DeathReleased		= false;
 	hl2BobTime				= 0.0f;
+	hl2SuitZooming			= false;
+	hl2AdmireEnd			= 0;
+	hl2SongEmitter			= NULL;
+	hl2SongEnd				= 0;
+	hl2ZoomStart			= -100000;
 	hl2BobLast				= 0;
 	maxRespawnTime			= 0;
 
@@ -1065,6 +1070,8 @@ idPlayer::idPlayer() {
 	weapon_soulcube			= -1;
 	weapon_pda				= -1;
 	weapon_fists			= -1;
+	hl2FistsSuit			= -1;
+	hl2FistsOther			= -1;
 	showWeaponViewModel		= true;
 
 	skin					= NULL;
@@ -2363,6 +2370,7 @@ void idPlayer::RestorePersistantInfo( void ) {
 		gameLocal.persistentPlayerInfo[entityNumber].Clear();
 	}
 
+	bool hl2Chapter = false;
 	const bool hl2NewGame = !gameLocal.isMultiplayer && !gameLocal.persistentPlayerInfo[entityNumber].GetNumKeyVals();
 	spawnArgs.Copy( gameLocal.persistentPlayerInfo[entityNumber] );
 
@@ -2377,11 +2385,15 @@ void idPlayer::RestorePersistantInfo( void ) {
 			const idStr prefix = idStr( "loadout_" ) + map + "_";
 			for ( const idKeyValue *kv = chapters->MatchPrefix( prefix ); kv; kv = chapters->MatchPrefix( prefix, kv ) ) {
 				spawnArgs.Set( kv->GetKey().c_str() + prefix.Length(), kv->GetValue() );
+				hl2Chapter = true;
 			}
 		}
 	}
 
 	inventory.RestoreInventory( this, spawnArgs );
+	if ( hl2Chapter ) {
+		inventory.pdas.AddUnique( "personal" );		// the Mars City pickup this game skipped: weapon_pda alone opens nothing
+	}
 	health = spawnArgs.GetInt( "health", "100" );
 	if ( !gameLocal.isClient ) {
 		idealWeapon = spawnArgs.GetInt( "current_weapon", "1" );
@@ -2774,7 +2786,9 @@ void idPlayer::UpdateHL2Crosshair( void ) {
 	float dt = hl2QiLastUpdateTime ? MS2SEC( now - hl2QiLastUpdateTime ) : 0.0f;
 	hl2QiLastUpdateTime = now;
 	const float dim = 64.0f / 255.0f;
-	if ( MS2SEC( now - hl2QiLastEventTime ) > 1.0f ) {
+	if ( hl2SuitZooming ) {
+		hl2QiAlpha = Max( 0.0f, hl2QiAlpha - dt * 4.0f );		// CHUDQuickInfo: gone while zoomed
+	} else if ( MS2SEC( now - hl2QiLastEventTime ) > 1.0f ) {
 		hl2QiAlpha = idMath::ClampFloat( dim, 1.0f, hl2QiAlpha - dt * ( 1.0f - dim ) / 2.0f );	// QUICKINFO_FADE_OUT_TIME 2 s
 	} else {
 		hl2QiAlpha = idMath::ClampFloat( dim, 1.0f, hl2QiAlpha + dt * ( 1.0f - dim ) / 0.5f );	// QUICKINFO_FADE_IN_TIME 0.5 s
@@ -2829,6 +2843,16 @@ void idPlayer::UpdateHL2Crosshair( void ) {
 	cursor->SetStateInt( "hl2_qi_ammo_warn", warnAmmo );
 	cursor->SetStateFloat( "hl2_qi_pulse", pulse );
 	cursor->SetStateFloat( "hl2_qi_alpha", hl2QiAlpha );
+
+	// CHudZoom::Paint: grows and fades in over 0.4 s, leaves faster and fainter
+	float grow = idMath::ClampFloat( 0.0f, 1.0f, MS2SEC( gameLocal.time - hl2ZoomStart ) / 0.4f );
+	float zoomAlpha = grow, zoomScale = grow;
+	if ( !hl2SuitZooming ) {
+		zoomAlpha = grow >= 1.0f ? 0.0f : ( 1.0f - grow ) * 0.25f;
+		zoomScale = 1.0f - grow * 0.5f;
+	}
+	cursor->SetStateFloat( "hl2_zoom_alpha", zoomAlpha );
+	cursor->SetStateFloat( "hl2_zoom_scale", zoomScale );
 	cursor->StateChanged( now );
 }
 
@@ -3280,7 +3304,7 @@ bool idPlayer::GivePowerUp( int powerup, int time ) {
 					powerUpSkin = declManager->FindSkin( baseSkinName + "_berserk" );
 				}
 				if ( !gameLocal.isClient ) {
-					idealWeapon = 0;
+					idealWeapon = weapon_fists;		// D3HL2: 0 is the crowbar
 				}
 				break;
 			}
@@ -3612,7 +3636,8 @@ void idPlayer::GivePDA( const char *pdaName, idDict *item )
 		if ( inventory.pdas.Num() == 1 ) {
 			GetPDA()->RemoveAddedEmailsAndVideos();
 			if ( !objectiveSystemOpen ) {
-				TogglePDA();
+				// D3HL2: through the weapon, so the first PDA comes up in the hands too; Doom opened the gui directly
+				HL2Admire();
 			}
 			objectiveSystem->HandleNamedEvent( "showPDATip" );
 			//ShowTip( spawnArgs.GetString( "text_infoTitle" ), spawnArgs.GetString( "text_firstPDA" ), true );
@@ -3866,7 +3891,7 @@ void idPlayer::SelectWeapon( int num, bool force ) {
 		return;
 	}
 
-	if ( ( num != weapon_pda ) && gameLocal.world->spawnArgs.GetBool( "no_Weapons" ) ) {
+	if ( ( num != weapon_pda ) && HL2NoWeapons() ) {
 		num = weapon_fists;
 		hiddenWeapon ^= 1;
 		if ( hiddenWeapon && weapon.GetEntity() ) {
@@ -4087,6 +4112,9 @@ void idPlayer::Weapon_Combat( void ) {
 
 				if ( currentWeapon != weapon_pda && !spawnArgs.GetBool( va( "weapon%d_toggle", currentWeapon ) ) ) {
 					previousWeapon = currentWeapon;
+					if ( !( inventory.weapons & ( 1 << previousWeapon ) ) ) {
+						previousWeapon = SlotForWeapon( "weapon_fists" );		// D3HL2: the hands of the suit-up, Doom's fists
+					}
 				}
 				currentWeapon = idealWeapon;
 				weaponGone = false;
@@ -4249,6 +4277,9 @@ idPlayer::UpdateWeapon
 ===============
 */
 void idPlayer::UpdateWeapon( void ) {
+	HL2AdmireThink();		// D3HL2
+	HL2FistsThink();
+	HL2SongThink();
 	if ( health <= 0 ) {
 		return;
 	}
@@ -4296,7 +4327,8 @@ void idPlayer::UpdateWeapon( void ) {
 	}
 
 	// update weapon state, particles, dlights, etc
-	weapon.GetEntity()->PresentWeapon( showWeaponViewModel );
+	// D3HL2: the crossbow's own zoom hides the view model
+	weapon.GetEntity()->PresentWeapon( showWeaponViewModel && hl2ZoomFov <= 0.0f );
 }
 
 /*
@@ -4880,6 +4912,26 @@ void idPlayer::CrashLand( const idVec3 &oldOrigin, const idVec3 &oldVelocity ) {
 	t = ( -b - idMath::Sqrt( den ) ) / ( 2.0f * a );
 
 	delta = vel + t * acc;
+
+	// D3HL2: CGameRules::FlPlayerFallDamage: safe up to 526.5 u/s, deadly at 922.5, in proportion between
+	if ( g_hl2Movement.GetBool() && !gameLocal.isMultiplayer ) {
+		float speed = idMath::Fabs( delta );
+		if ( waterLevel == WATERLEVEL_WAIST || waterLevel == WATERLEVEL_FEET ) {
+			speed *= 0.5f;
+		}
+		if ( speed > 303.0f ) {
+			landChange = -16;		// PLAYER_FALL_PUNCH_THRESHOLD
+			landTime = gameLocal.time;
+			AI_SOFTLANDING = true;
+		}
+		if ( speed > 526.5f && !noDamage ) {
+			AI_HARDLANDING = true;
+			pain_debounce_time = gameLocal.time + pain_delay + 1;
+			StartSoundShader( declManager->FindSound( "hl2_player_falldamage" ), SND_CHANNEL_ANY, 0, false, NULL );
+			Damage( NULL, NULL, idVec3( 0, 0, -1 ), "damage_hl2_fall", ( speed - 526.5f ) * ( 100.0f / ( 922.5f - 526.5f ) ), 0 );
+		}
+		return;
+	}
 	delta = delta * delta * 0.0001;
 
 	// reduce falling damage if there is standing water
@@ -5102,6 +5154,13 @@ idPlayer::UpdateViewAngles
 void idPlayer::UpdateViewAngles( void ) {
 	int i;
 	idAngles delta;
+
+	if ( !gameLocal.isMultiplayer ) {
+		float fovScale = CalcFov( true ) / DefaultFov();		// D3HL2: engine UsercmdGen
+		if ( cvarSystem->GetCVarFloat( "in_hl2FovScale" ) != fovScale ) {
+			cvarSystem->SetCVarFloat( "in_hl2FovScale", fovScale );
+		}
+	}
 
 	if ( !noclip && ( gameLocal.inCinematic || privateCameraView || gameLocal.GetCamera() || influenceActive == INFLUENCE_LEVEL2 || objectiveSystemOpen ) ) {
 		// no view changes at all, but we still want to update the deltas or else when
@@ -5494,10 +5553,14 @@ void idPlayer::UpdatePDAInfo( bool updatePDASel ) {
 
 		if ( j != currentPDA && j < 128 && inventory.pdasViewed[j >> 5] & (1 << (j & 31)) ) {
 			// This pda has been read already, mark in gray
-			objectiveSystem->SetStateString( va( "listPDA_item_%i", index), va(S_COLOR_GRAY "%s", pda->GetPdaName()) );
+			idStr grayName = pda->GetPdaName();		// D3HL2: Personal carries Doom's cyan code
+			grayName.RemoveColors();
+			objectiveSystem->SetStateString( va( "listPDA_item_%i", index), va(S_COLOR_GRAY "%s", grayName.c_str() ) );
 		} else {
 			// This pda has not been read yet
-		objectiveSystem->SetStateString( va( "listPDA_item_%i", index), pda->GetPdaName() );
+		idStr listName = pda->GetPdaName();		// D3HL2: no colour codes in the Steam list
+		listName.RemoveColors();
+		objectiveSystem->SetStateString( va( "listPDA_item_%i", index), listName );
 		}
 
 		const char *security = pda->GetSecurity();
@@ -5523,7 +5586,7 @@ void idPlayer::UpdatePDAInfo( bool updatePDASel ) {
 					inventory.pdaOpened = true;
 				}
 				objectiveSystem->SetStateString( "pda_location", hud->State().GetString("location") );
-				objectiveSystem->SetStateString( "pda_name", cvarSystem->GetCVarString( "ui_name") );
+				objectiveSystem->SetStateString( "pda_name", "Gordon Freeman" );	// D3HL2: Doom took the ui_name cvar
 				AddGuiPDAData( DECL_VIDEO, "listPDAVideo", pda, objectiveSystem );
 				sel = objectiveSystem->State().GetInt( "listPDAVideo_sel_0", "0" );
 				const idDeclVideo *vid = NULL;
@@ -5664,6 +5727,10 @@ void idPlayer::TogglePDA( void ) {
 		inventory.selAudio = objectiveSystem->State().GetInt( "listPDAAudio_sel_0" );
 		inventory.selEMail = objectiveSystem->State().GetInt( "listPDAEmail_sel_0" );
 		objectiveSystem->Activate( false, gameLocal.time );
+		if ( pdaVideoWave.Length() > 0 ) {
+			StopSound( SND_CHANNEL_PDA, false );	// D3HL2: Doom kept the video's sound going; audio logs do go on
+			pdaVideoWave = "";
+		}
 	}
 	objectiveSystemOpen ^= 1;
 }
@@ -5807,6 +5874,16 @@ void idPlayer::PerformImpulse( int impulse ) {
 			return;
 		}
 		if ( impulse == IMPULSE_14 || impulse == IMPULSE_15 ) {
+			if ( objectiveSystemOpen && objectiveSystem ) {
+				// the wheel belongs to the PDA while it is open (its gui gets no wheel from the engine)
+				sysEvent_t ev;
+				memset( &ev, 0, sizeof( ev ) );
+				ev.evType = SE_KEY;
+				ev.evValue = impulse == IMPULSE_14 ? 195 : 196;	// K_MWHEELDOWN, K_MWHEELUP: the game has no KeyInput.h
+				ev.evValue2 = 1;
+				objectiveSystem->HandleEvent( &ev, gameLocal.time );
+				return;
+			}
 			HL2CycleWeapon( impulse == IMPULSE_14 ? 1 : -1 );
 			return;
 		}
@@ -6012,7 +6089,8 @@ void idPlayer::AdjustSpeed( void ) {
 		speed *= 0.33f;
 	}
 
-	physicsObj.SetSpeed( speed, pm_crouchspeed.GetFloat() );
+	// D3HL2: HL2 ducks at a third of the speed
+	physicsObj.SetSpeed( speed, g_hl2Movement.GetBool() ? Min( speed, 190.0f ) * 0.33333f : pm_crouchspeed.GetFloat() );
 	physicsObj.SetHL2Sprinting( hl2Sprinting );
 }
 
@@ -6218,8 +6296,16 @@ void idPlayer::Move( void ) {
 	pushVelocity = physicsObj.GetPushedLinearVelocity();
 
 	// set physics variables
-	physicsObj.SetMaxStepHeight( pm_stepsize.GetFloat() );
-	physicsObj.SetMaxJumpHeight( pm_jumpheight.GetFloat() );
+	if ( g_hl2Movement.GetBool() ) {
+		// D3HL2: HL2's numbers: sv_gravity 600 for Doom's 1066, a 21 unit jump (the duck jump adds 36), sv_stepsize 18
+		physicsObj.SetGravity( gameLocal.GetGravity() * ( 600.0f / 1066.0f ) );
+		physicsObj.SetMaxStepHeight( 18.0f );
+		physicsObj.SetMaxJumpHeight( 21.0f );
+	} else {
+		physicsObj.SetGravity( gameLocal.GetGravity() );
+		physicsObj.SetMaxStepHeight( pm_stepsize.GetFloat() );
+		physicsObj.SetMaxJumpHeight( pm_jumpheight.GetFloat() );
+	}
 
 	if ( noclip ) {
 		physicsObj.SetContents( 0 );
@@ -6268,6 +6354,7 @@ void idPlayer::Move( void ) {
 		newEyeOffset = pm_normalviewheight.GetFloat();
 	}
 
+	SetEyeHeight( EyeHeight() + physicsObj.HL2TakeEyeShift() );		// D3HL2: duck jump
 	if ( EyeHeight() != newEyeOffset ) {
 		if ( spectating || ( health <= 0 && !gameLocal.isMultiplayer ) ) {
 			SetEyeHeight( newEyeOffset );	// D3HL2: HL2's view drops at once at death (SetViewOffset)
@@ -6530,7 +6617,18 @@ void idPlayer::Think( void ) {
 	}
 
 	// zooming
-	if ( ( usercmd.buttons ^ oldCmd.buttons ) & BUTTON_ZOOM ) {
+	if ( ( ( usercmd.buttons ^ oldCmd.buttons ) & BUTTON_ZOOM ) && HL2SuitActive() ) {
+		// D3HL2: CHL2_Player::CheckSuitZoom: only with the suit, held, fov 25 in 0.4 s, back in 0.2 s
+		if ( HL2HasSuit() && ( usercmd.buttons & BUTTON_ZOOM ) != 0 ) {
+			hl2SuitZooming = true;
+			hl2ZoomStart = gameLocal.time;
+			zoomFov.Init( gameLocal.time, 400.0f, CalcFov( false ), 25.0f );
+		} else if ( hl2SuitZooming ) {
+			hl2SuitZooming = false;
+			hl2ZoomStart = gameLocal.time;
+			zoomFov.Init( gameLocal.time, 200.0f, zoomFov.GetCurrentValue( gameLocal.time ), hl2ZoomFov > 0.0f ? hl2ZoomFov : DefaultFov() );
+		}
+	} else if ( ( usercmd.buttons ^ oldCmd.buttons ) & BUTTON_ZOOM ) {
 		if ( ( usercmd.buttons & BUTTON_ZOOM ) && weapon.GetEntity() ) {
 			zoomFov.Init( gameLocal.time, 200.0f, CalcFov( false ), weapon.GetEntity()->GetZoomFov() );
 		} else {
@@ -7187,6 +7285,10 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 
 	// D3HL2: HL2 damage indicator (the Damage user message of CBasePlayer::OnTakeDamage)
 	if ( g_hl2ViewEffects.GetBool() && wasAlive ) {
+		// CBasePlayer::DamageEffect: DMG_BULLET
+		if ( idStr::FindText( damageDefName, "bullet", false ) >= 0 ) {
+			StartSoundShader( declManager->FindSound( "hl2_flesh_bulletimpact" ), SND_CHANNEL_BODY, 0, false, NULL );
+		}
 		if ( health <= 0 ) {
 			playerView.HL2PlayerDeath();
 		} else {
@@ -8028,7 +8130,7 @@ idPlayer::Event_EnableWeapon
 ==================
 */
 void idPlayer::Event_EnableWeapon( void ) {
-	hiddenWeapon = gameLocal.world->spawnArgs.GetBool( "no_Weapons" );
+	hiddenWeapon = HL2NoWeapons();
 	weaponEnabled = true;
 	if ( weapon.GetEntity() ) {
 		weapon.GetEntity()->ExitCinematic();
@@ -8041,7 +8143,7 @@ idPlayer::Event_DisableWeapon
 ==================
 */
 void idPlayer::Event_DisableWeapon( void ) {
-	hiddenWeapon = gameLocal.world->spawnArgs.GetBool( "no_Weapons" );
+	hiddenWeapon = HL2NoWeapons();
 	weaponEnabled = false;
 	if ( weapon.GetEntity() ) {
 		weapon.GetEntity()->EnterCinematic();
@@ -8073,7 +8175,7 @@ void idPlayer::Event_GetPreviousWeapon( void ) {
 	const char *weapon;
 
 	if ( previousWeapon >= 0 ) {
-		int pw = ( gameLocal.world->spawnArgs.GetBool( "no_Weapons" ) ) ? 0 : previousWeapon;
+		int pw = ( gameLocal.world->spawnArgs.GetBool( "no_Weapons" ) ) ? weapon_fists : previousWeapon;
 		weapon = spawnArgs.GetString( va( "def_weapon%d", pw) );
 		idThread::ReturnString( weapon );
 	} else {
@@ -8845,6 +8947,83 @@ void idPlayer::RemoveWeapon( const char *weap ) {
 idPlayer::CanShowWeaponViewmodel
 ===============
 */
+/*
+===============
+idPlayer::HL2Admire
+
+D3HL2: the suit is on: Gordon looks at his hands, then the first PDA comes up
+===============
+*/
+void idPlayer::HL2Admire( void ) {
+	const int hands = SlotForWeapon( "weapon_hl2_hands" );
+	const idDict *def = gameLocal.FindEntityDefDict( "weapon_hl2_hands", false );
+	if ( hands < 0 || !def ) {
+		if ( weapon_pda >= 0 ) {
+			SelectWeapon( weapon_pda, true );
+		}
+		return;
+	}
+	inventory.weapons |= ( 1 << hands );
+	SelectWeapon( hands, true );
+	hl2AdmireEnd = gameLocal.time + def->GetInt( "hl2_admire_ms", "4000" );
+}
+
+void idPlayer::HL2AdmireThink( void ) {
+	if ( hl2AdmireEnd && gameLocal.time >= hl2AdmireEnd ) {
+		hl2AdmireEnd = 0;
+		inventory.weapons &= ~( 1 << SlotForWeapon( "weapon_hl2_hands" ) );
+		if ( weapon_pda >= 0 ) {
+			SelectWeapon( weapon_pda, true );
+		}
+	}
+}
+
+/*
+===============
+idPlayer::HL2FistsThink
+
+D3HL2: Doom's arms and no crowbar before the suit, then the crowbar and HEV fists. weapon_fists follows the arms, the
+def of that name is the crowbar (and comes with the "weapon" key on every map, so it is taken away here).
+The other pair of fists goes every frame: "give all" brings it back, and two weapons in one selector row hide each other
+===============
+*/
+void idPlayer::HL2FistsThink( void ) {
+	if ( hl2FistsOther >= 0 ) {
+		inventory.weapons &= ~( 1 << hl2FistsOther );
+	}
+	const int suit = HL2HasSuit() ? 1 : 0;
+	if ( hl2FistsSuit == suit ) {
+		return;
+	}
+	hl2FistsSuit = suit;
+	const int crowbar = SlotForWeapon( "weapon_fists" );
+	const int arms = SlotForWeapon( "weapon_hl2_fists" );
+	const int hev = SlotForWeapon( "weapon_hl2_fists_hev" );
+	if ( crowbar < 0 || arms < 0 || hev < 0 ) {
+		return;
+	}
+	weapon_fists = suit ? hev : arms;
+	hl2FistsOther = suit ? arms : hev;
+	inventory.weapons &= ~( 1 << hl2FistsOther );
+	inventory.weapons |= 1 << weapon_fists;
+	if ( idealWeapon == hl2FistsOther ) {
+		idealWeapon = weapon_fists;
+	}
+	if ( suit ) {
+		inventory.weapons |= 1 << crowbar;
+	} else {
+		inventory.weapons &= ~( 1 << crowbar );
+		if ( idealWeapon == crowbar ) {
+			idealWeapon = weapon_fists;
+		}
+	}
+}
+
+bool idPlayer::HL2NoWeapons( void ) const {
+	// D3HL2: Mars City's no_Weapons holds only until the PDA brings the suit: then the crowbar works there too
+	return gameLocal.world->spawnArgs.GetBool( "no_Weapons" ) && !HL2HasSuit();
+}
+
 bool idPlayer::CanShowWeaponViewmodel( void ) const {
 	return showWeaponViewModel;
 }

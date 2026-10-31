@@ -446,6 +446,8 @@ public:
 	void					UpdateHL2Suit( void );
 	bool					hl2DeathReleased;
 	float					hl2BobTime;			// HL2ViewModelBob, not saved
+	bool					hl2SuitZooming;		// held suit zoom, not saved
+	int						hl2ZoomStart;
 	int						hl2BobLast;
 	idEntityPtr<idEntity>	hl2Charger;				// the health station being used
 	int						hl2ChargerOn;			// CNewWallHealth::m_iOn: 0 off, 1 started, 2 looping
@@ -533,6 +535,7 @@ public:
 	void					WeaponRisingCallback( void );
 	void					RemoveWeapon( const char *weap );
 	bool					CanShowWeaponViewmodel( void ) const;
+	void					HL2Admire( void );
 
 	void					AddAIKill( void );
 	void					SetSoulCubeProjectile( idProjectile *projectile );
@@ -682,6 +685,15 @@ private:
 	int						hl2LastFacingTime;
 	void					HL2ViewModelLag( idVec3 &origin, const idMat3 &viewAxis );
 	void					HL2ViewModelBob( idVec3 &origin, idAngles &angles, const idMat3 &viewAxis );
+	bool					HL2NoWeapons( void ) const;
+	void					HL2AdmireThink( void );
+	void					HL2FistsThink( void );
+	int						hl2FistsSuit;		// not saved
+	int						hl2FistsOther;		// not saved
+	void					HL2SongThink( void );
+	idSoundEmitter *		hl2SongEmitter;		// not saved
+	int						hl2SongEnd;
+	int						hl2AdmireEnd;		// not saved
 	static const int		NUM_LOGGED_ACCELS = 16;			// for weapon turning angle offsets
 	loggedAccel_t			loggedAccel[NUM_LOGGED_ACCELS];	// [currentLoggedAccel & (NUM_LOGGED_ACCELS-1)]
 	int						currentLoggedAccel;

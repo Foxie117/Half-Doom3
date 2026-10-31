@@ -209,6 +209,11 @@ bool GLimp_Init(glimpParms_t parms) {
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 	flags |= SDL_WINDOW_ALLOW_HIGHDPI;
 
+	// D3HL2: HL2's "windowed (no border)": the window has the chosen resolution
+	if ( parms.fullScreen != 1 && cvarSystem->GetCVarInteger( "r_fullscreen" ) == 2 ) {
+		flags |= SDL_WINDOW_BORDERLESS;
+	}
+
 	if ( r_windowResizable.GetBool() ) {
 		flags |= SDL_WINDOW_RESIZABLE;
 	}
@@ -828,6 +833,19 @@ try_again:
 GLimp_SetScreenParms
 ===================
 */
+// D3HL2: R_HL2DefaultMode
+bool GLimp_GetDesktopSize( int *width, int *height ) {
+#if SDL_MAJOR_VERSION == 2
+	SDL_DisplayMode mode;
+	if ( SDL_GetDesktopDisplayMode( 0, &mode ) == 0 ) {
+		*width = mode.w;
+		*height = mode.h;
+		return true;
+	}
+#endif
+	return false;
+}
+
 bool GLimp_SetScreenParms(glimpParms_t parms) {
 #if SDL_VERSION_ATLEAST(2, 0, 0)
 	glimpParms_t curState = GLimp_GetCurState();
@@ -858,6 +876,11 @@ bool GLimp_SetScreenParms(glimpParms_t parms) {
 		}
 		SDL_RestoreWindow( window ); // make sure we're not maximized, then setting the size wouldn't work
 		SDL_SetWindowSize( window, parms.width, parms.height );
+  #if SDL_MAJOR_VERSION == 2
+		// D3HL2: window without a border, r_fullscreen 2
+		SDL_SetWindowBordered( window, cvarSystem->GetCVarInteger( "r_fullscreen" ) == 2 ? SDL_FALSE : SDL_TRUE );
+		SDL_SetWindowPosition( window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED );
+  #endif
   #if SDL_VERSION_ATLEAST(3, 0, 0)
 		SDL_SyncWindow( window );
   #endif

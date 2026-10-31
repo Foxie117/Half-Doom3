@@ -54,6 +54,8 @@ entityDef projectile_hl2_{name} {{
 	"def_damage"				"damage_hl2_{name}"
 	"launchFromBarrel"			"0"
 	"health"					"0"
+	"tracers"					"1"			// FireBulletsInfo_t.m_iTracerFreq 2: every other shot on average
+	"model_tracer"				"models/particles/tracer/tracer.lwo"
 	"velocity"					"7200 0 0"
 	"angular_velocity"			"0 0 0"
 	"thrust"					"0"
@@ -389,7 +391,7 @@ entityDef projectile_hl2_rpg_missile {
 	"def_damage"				"damage_hl2_rpg_direct"
 	"def_splash_damage"			"damage_hl2_rpg"
 	"launchFromBarrel"			"0"
-	"health"					"0"
+	"health"					"30"		// CMissile: 100, and it falls apart at 30 lost
 	"velocity"					"300 0 128"
 	"launch_speed"				"300"
 	"launch_up"					"128"
@@ -772,6 +774,10 @@ def build_ammo(base, mod):
     print('def/ammo.def')
 
 
+SILENT_PLAYER = ('snd_pain_small', 'snd_pain_medium', 'snd_pain_large', 'snd_pain_huge', 'snd_land_soft', 'snd_land_hard',
+                 'snd_heartbeat', 'snd_heartbeat_dying', 'snd_doublevision')
+
+
 def build_player(base, mod):
     path = os.path.join(mod, 'def', 'player.def')
     text = '// D3HL2: Doom 3 player.def with Half-Life 2 values; changed lines are marked D3HL2.\n' + newest(base, 'def/player.def')
@@ -785,6 +791,14 @@ def build_player(base, mod):
         else:
             text = re.sub(r'(^\s*"max_ammo_belt"[^\n]*$)', lambda m: m.group(1) + '\n' + line, text, count=1, flags=re.M)
     text = re.sub(r'("snd_death"\s+)"[^"]*"', r'\1"hl2_player_death"', text)
+    # the suit-up look at the hands waits in the free weapon slot (script weapon_hl2_hands)
+    text = re.sub(r'("def_weapon13"\s+)"[^"]*"', r'\1"weapon_hl2_hands"', text)
+    # Doom's fists (weapon_fists is the crowbar here), not in the selector: idPlayer::HL2FistsThink
+    text = re.sub(r'("def_weapon14"\s+)"[^"]*"', r'\1"weapon_hl2_fists"', text)
+    text = re.sub(r'("def_weapon15"\s+)"[^"]*"', r'\1"weapon_hl2_fists_hev"', text)
+    # Gordon is silent: no pain voice, Doom's landing grunts, heartbeat or double vision sting
+    for key in SILENT_PLAYER:
+        text = re.sub(r'("%s"\s+)"[^"]*"' % key, r'\1""', text)
     with open(path, 'w', encoding='latin1', newline='') as f:
         f.write(text)
     print('def/player.def max ammo')
@@ -833,7 +847,7 @@ def build_main_script(base, mod):
                         '#include "script/weapon_hl2_gun.script"\n#include "script/weapon_hl2_altfire.script"\n'
                         '#include "script/weapon_hl2_crowbar.script"\n#include "script/weapon_hl2_frag.script"\n'
                         '#include "script/weapon_hl2_crossbow.script"\n#include "script/weapon_hl2_rpg.script"\n'
-                        '#include "script/weapon_hl2_physcannon.script"', 1)
+                        '#include "script/weapon_hl2_physcannon.script"\n#include "script/weapon_hl2_hands.script"', 1)
     os.makedirs(os.path.join(mod, 'script'), exist_ok=True)
     with open(os.path.join(mod, 'script', 'doom_main.script'), 'w', encoding='latin1', newline='\n') as f:
         f.write('// D3HL2: Doom 3 doom_main.script with the HL2 weapon scripts included (tools/build_weapon_defs.py)\n' + text)
@@ -917,11 +931,22 @@ def build_shotgun(base, mod):
         f.write(text)
 
 
+def build_soulcube(base, mod):
+    """Doom's Soul Cube stays as it is, on HL2's sixth selector key"""
+    text = newest(base, 'def/weapon_soulcube.def').replace('\r\n', '\n')
+    a, b = decl_span(text, 'entityDef', 'weapon_soulcube')
+    text = text[:a] + set_keys(text[a:b], {'hl2_bucket': '5', 'hl2_bucket_position': '0', 'hl2_name': 'SOUL CUBE'}) + text[b:]
+    text = text.replace('models/md5/weapons/soulcube_view/soulcube.md5mesh', 'models/md5/hl2_arms/soulcube.md5mesh')     # build_hl2_arms.py
+    with open(os.path.join(mod, 'def', 'weapon_soulcube.def'), 'w', encoding='latin1', newline='\n') as f:
+        f.write(text)
+
+
 def main(base, mod):
     shaders = sound_shaders(mod)
     for spec in WEAPONS:
         build_weapon(base, mod, spec, shaders)
     build_shotgun(base, mod)
+    build_soulcube(base, mod)
     build_ammo(base, mod)
     build_player(base, mod)
     build_pickup_sounds(base, mod)

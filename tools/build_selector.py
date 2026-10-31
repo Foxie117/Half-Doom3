@@ -8,13 +8,18 @@ place and colour things. Layout from hudlayout.res HudWeaponSelection (ypos 16, 
 - SelectionNumberFg / SelectionTextFg 255 220 0 255, FgColor 255 220 0 100, box backgrounds 0 0 0 80
 Windows are anchored top centre (cstAnchor 1), so the menu keeps HL2's proportions on wide screens.
 """
+import glob
+import io
 import os
+import zipfile
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 # Doom weapon index (def_weaponN in player.def) -> HL2 WeaponIcons character (scripts/weapon_*.txt "weapon")
-ICONS = {0: 'c', 10: 'm', 1: 'd', 8: 'e', 3: 'a', 4: 'l', 2: 'b', 6: 'g', 5: 'k', 7: 'i'}
+ICONS = {0: 'c', 10: 'm', 1: 'd', 8: 'e', 3: 'a', 4: 'l', 2: 'b', 6: 'g', 5: 'k', 7: 'i', 9: None, 14: None, 15: None}
+DOOM_ICONS = {9: 'scubew', 14: 'fistw', 15: 'fistw'}     # no HL2 glyph: the Doom HUD's own icon
+DOOM_BASE = None   # set by build_hud
 MAX_WEAPONS = 16
 POSITIONS = 3            # large boxes per slot (D3HL2_WeaponSelect.cpp HL2_SEL_POSITIONS)
 ICON_TALL = 64
@@ -48,13 +53,35 @@ def icon_images(ttf, ch, tall=ICON_TALL):
     return white(np.asarray(mask)), white(glow), w / SS
 
 
+def doom_icon(name, tall=ICON_TALL):
+    """a picture of Doom's HUD in the selector's white style"""
+    path = 'guis/assets/hud/icons/%s.tga' % name
+    data = None
+    for p in sorted(glob.glob(os.path.join(DOOM_BASE, 'pak*.pk4'))):
+        z = zipfile.ZipFile(p)
+        if path in z.namelist():
+            data = z.read(path)
+    img = Image.open(io.BytesIO(data)).convert('RGBA')
+    mask = img.getchannel('A')
+    w = round(img.width * tall / img.height)
+    mask = mask.resize((w, tall), Image.LANCZOS)
+    blur = np.clip(np.asarray(mask.filter(ImageFilter.GaussianBlur(3)), dtype=np.float32) * 1.6, 0, 255)
+
+    def white(a):
+        rgba = np.zeros(a.shape + (4,), dtype=np.uint8)
+        rgba[..., :3] = 255
+        rgba[..., 3] = np.asarray(a, dtype=np.uint8)
+        return Image.fromarray(rgba, 'RGBA')
+    return white(np.asarray(mask)), white(blur), float(w)
+
+
 def windows(resource_dir, mod):
     assets = os.path.join(mod, 'guis', 'assets', 'hl2hud')
     os.makedirs(assets, exist_ok=True)
     ttf = os.path.join(resource_dir, 'halflife2.ttf')
     widths = {}
     for idx, ch in ICONS.items():
-        normal, glow, w = icon_images(ttf, ch)
+        normal, glow, w = icon_images(ttf, ch) if ch else doom_icon(DOOM_ICONS[idx])
         normal.save(os.path.join(assets, 'wicon_%d.tga' % idx))
         glow.save(os.path.join(assets, 'wicon_%d_glow.tga' % idx))
         widths[idx] = w
@@ -92,7 +119,6 @@ def windows(resource_dir, mod):
 			visible		"gui::hl2sel_lv{j}"
 			background	"guis/assets/hl2hud/box_112x80"
 			matcolor	0, 0, 0, "gui::hl2sel_la{j}"
-			noclip		1		// the name runs past the box, as in HL2
 			windowDef HL2SelLarge{j}Num {{
 				rect		4, 2, 20, 14
 				text		"gui::hl2sel_num"
@@ -118,13 +144,12 @@ def windows(resource_dir, mod):
 			}}
 '''
         out += f'''			windowDef HL2SelLarge{j}Text {{
-				rect		-60, 64, 232, 40
+				rect		0, 58, 112, 22
 				text		"gui::hl2sel_lt{j}"
 				textalign	1
 				font		"fonts/hl2verdana"
-				textscale	{8 / 48.0:.4f}
+				textscale	{6.5 / 48.0:.4f}
 				forecolor	{yellow}, "gui::hl2sel_lta{j}"
-				noclip		1
 			}}
 		}}
 '''
@@ -161,6 +186,8 @@ def history_windows(resource_dir, mod):
     for name, (weapon, ammo) in HISTORY_AMMO.items():
         lines.append('\t"%s_weapon"\t"%s"\n\t"%s_ammo"\t"%s"\n' % (name, weapon, name, ammo))
     for idx, ch in ICONS.items():
+        if not ch:
+            continue
         if idx != 5:      # the frag is exhaustible: only its ammo row
             glyph(ch, True)
             lines.append('\t"weapon_%d"\t"%s"\n' % (idx, ch))

@@ -13,3 +13,12 @@ entityDef damage_hl2_drown {
 	"knockback"			"0"
 	"kick_time"			"0"
 }
+
+// CGameRules::FlPlayerFallDamage: the code scales this by the speed of the fall
+entityDef damage_hl2_fall {
+	"damage"			"1"
+	"noArmor"			"1"
+	"knockback"			"0"
+	"kick_time"			"400"
+	"kick_amplitude"	"1"
+}

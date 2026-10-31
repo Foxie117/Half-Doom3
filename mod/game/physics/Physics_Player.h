@@ -86,6 +86,7 @@ public:
 	void					SetMaxStepHeight( const float newMaxStepHeight );
 	float					GetMaxStepHeight( void ) const;
 	void					SetMaxJumpHeight( const float newMaxJumpHeight );
+	float					HL2TakeEyeShift( void );
 	void					SetHL2Sprinting( const bool sprinting );	// D3HL2: set every frame, not saved
 	void					SetMovementType( const pmtype_t type );
 	void					SetPlayerInput( const usercmd_t &cmd, const idAngles &newViewAngles );
@@ -154,6 +155,7 @@ private:
 	float					frametime;
 	float					playerSpeed;
 	bool					hl2Sprinting;
+	float					hl2EyeShift;
 	idVec3					viewForward;
 	idVec3					viewRight;
 

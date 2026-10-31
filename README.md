@@ -18,11 +18,11 @@ games and builds the mod on your computer.
 | Game | Exact version |
 |---|---|
 | **Doom 3** | The original 2004 game, patch **1.3.1** (`base\pak000.pk4` to `pak008.pk4`). **DOOM 3: BFG Edition and DOOM 3 (2019) do not work.** |
-| **Half-Life 2** | Steam, beta branch **`steam_legacy`**, build **8491853**. The current Steam version (20th Anniversary Update) is not supported. |
+| **Half-Life 2** | Steam, beta branch **`steam_legacy`**. The current Steam version (20th Anniversary Update) is not supported. |
 
 To switch Half-Life 2 to the right branch: Steam, Half-Life 2, Properties, Betas, choose `steam_legacy`, then let it update.
 
-Windows 10 or 11, 64-bit, and about 1.8 GB of disk space.
+Windows 10 or 11, 64-bit, and about 1.8 GB of disk space. The install folder holds everything and can be moved. Saves and settings stay in `userdata` inside it.
 
 ## Install
 
@@ -44,9 +44,15 @@ Playable, not finished. See [Issues](../../issues) for what is missing or wrong.
 - All HL2 weapons with their alternate fire, including the gravity gun, on HL2's models, sounds and numbers
 - HL2 HUD, weapon selector, crosshair, damage indicators, pickup history, console, main and pause menus
 - HEV suit: aux power, sprint, flashlight, voice; HL2-style death and quick reload
+- HL2's movement, with a setting to switch back to Doom's
+- HL2's HEV arms as a model on Doom's fists, PDA and Soul Cube animations; Doom's arms and fists until the suit, crowbar with it
+- PDA redrawn in the look of the old Steam client
+- Fullscreen, windowed and borderless window display modes
 - Doom 3's pickups in the world keep their look but give HL2 items; health stations stay Doom's
 
 Doom's monsters, levels and story are unchanged, and weapon balance against them is not tuned.
+
+Saves don't carry over between versions that change the save format: older saves are listed in red and don't load.
 
 ## Build from source
 

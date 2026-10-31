@@ -39,6 +39,7 @@ END_CLASS
 const float PM_STOPSPEED		= 100.0f;
 const float PM_SWIMSCALE		= 0.5f;
 const float PM_LADDERSPEED		= 100.0f;
+const float PM_HL2_LADDERSPEED	= 200.0f;	// D3HL2: MAX_CLIMB_SPEED
 const float PM_STEPSCALE		= 1.0f;
 
 const float PM_ACCELERATE		= 10.0f;
@@ -913,11 +914,12 @@ void idPhysics_Player::LadderMove( void ) {
 
 	// cap the vertical velocity
 	upscale = current.velocity * -gravityNormal;
-	if ( upscale < -PM_LADDERSPEED ) {
-		current.velocity += gravityNormal * (upscale + PM_LADDERSPEED);
+	const float ladderSpeed = g_hl2Movement.GetBool() ? PM_HL2_LADDERSPEED : PM_LADDERSPEED;
+	if ( upscale < -ladderSpeed ) {
+		current.velocity += gravityNormal * (upscale + ladderSpeed);
 	}
-	else if ( upscale > PM_LADDERSPEED ) {
-		current.velocity += gravityNormal * (upscale - PM_LADDERSPEED);
+	else if ( upscale > ladderSpeed ) {
+		current.velocity += gravityNormal * (upscale - ladderSpeed);
 	}
 
 	if ( (wishvel * gravityNormal) == 0.0f ) {
@@ -1091,13 +1093,30 @@ void idPhysics_Player::CheckDuck( void ) {
 	if ( current.movementType == PM_DEAD ) {
 		maxZ = pm_deadheight.GetFloat();
 	} else {
+		// D3HL2: HL2's duck jump: in the air the feet come up to the body instead of the head going down, which
+		// reaches 36 units higher; standing up there puts them down again. The view stays in place (HL2TakeEyeShift)
+		const bool airDuck = g_hl2Movement.GetBool() && !groundPlane && !ladder && waterLevel <= WATERLEVEL_FEET;
+		const float duckLift = pm_normalheight.GetFloat() - pm_crouchheight.GetFloat();
+
 		// stand up when up against a ladder
 		if ( command.upmove < 0 && !ladder ) {
 			// duck
+			if ( airDuck && !( current.movementFlags & PMF_DUCKED ) ) {
+				current.origin -= gravityNormal * duckLift;
+				hl2EyeShift -= duckLift;
+			}
 			current.movementFlags |= PMF_DUCKED;
 		} else {
 			// stand up if possible
-			if ( current.movementFlags & PMF_DUCKED ) {
+			if ( ( current.movementFlags & PMF_DUCKED ) && airDuck ) {
+				end = current.origin + gravityNormal * duckLift;
+				gameLocal.clip.Translation( trace, current.origin, end, clipModel, clipModel->GetAxis(), clipMask, self );
+				if ( trace.fraction >= 1.0f ) {
+					current.origin = end;
+					hl2EyeShift += duckLift;
+					current.movementFlags &= ~PMF_DUCKED;
+				}
+			} else if ( current.movementFlags & PMF_DUCKED ) {
 				// try to stand up
 				end = current.origin - ( pm_normalheight.GetFloat() - pm_crouchheight.GetFloat() ) * gravityNormal;
 				gameLocal.clip.Translation( trace, current.origin, end, clipModel, clipModel->GetAxis(), clipMask, self );
@@ -1540,6 +1559,7 @@ idPhysics_Player::idPhysics_Player( void ) {
 	frametime = 0;
 	playerSpeed = 0;
 	hl2Sprinting = false;
+	hl2EyeShift = 0.0f;
 	viewForward.Zero();
 	viewRight.Zero();
 	walking = false;
@@ -1717,6 +1737,19 @@ idPhysics_Player::SetHL2Sprinting
 */
 void idPhysics_Player::SetHL2Sprinting( const bool sprinting ) {
 	hl2Sprinting = sprinting;
+}
+
+/*
+================
+idPhysics_Player::HL2TakeEyeShift
+
+What a duck jump moved the feet by, for the eye height to take back
+================
+*/
+float idPhysics_Player::HL2TakeEyeShift( void ) {
+	float shift = hl2EyeShift;
+	hl2EyeShift = 0.0f;
+	return shift;
 }
 
 /*

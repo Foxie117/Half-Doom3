@@ -84,6 +84,17 @@ const idEventDef EV_Weapon_LaunchHL2Projectile( "launchHL2Projectile", "sff", 'e
 const idEventDef EV_Weapon_HL2OwnerCrouched( "hl2OwnerCrouched", NULL, 'd' );
 const idEventDef EV_Weapon_HL2Zoom( "hl2Zoom", "ff" );
 const idEventDef EV_Weapon_HL2Laser( "hl2Laser", "d" );
+// D3HL2: HL2's bullet spread: a square cone with two random values summed per axis, so shots gather at the centre.
+// Doom's is an even random angle in a circle
+static idVec3 HL2SpreadDir( const idMat3 &axis, float spreadRad ) {
+	float size = idMath::Sin( spreadRad );
+	float x = ( gameLocal.random.RandomFloat() + gameLocal.random.RandomFloat() - 1.0f ) * size;
+	float y = ( gameLocal.random.RandomFloat() + gameLocal.random.RandomFloat() - 1.0f ) * size;
+	idVec3 dir = axis[ 0 ] + axis[ 2 ] * y - axis[ 1 ] * x;
+	dir.Normalize();
+	return dir;
+}
+
 const idEventDef EV_Weapon_HL2Lowered( "hl2Lowered", NULL, 'd' );
 const idEventDef EV_Weapon_HL2MissileAlive( "hl2MissileAlive", NULL, 'd' );
 const idEventDef EV_Weapon_HL2PhysPrimary( "hl2PhysPrimary", NULL, 'd' );
@@ -2132,7 +2143,7 @@ D3HL2: the RPG's laser dot (weapon_rpg.cpp CLaserDot): where the view hits, draw
 ================
 */
 void idWeapon::UpdateHL2Laser( void ) {
-	if ( !hl2LaserOn || !owner || owner->health <= 0 ) {
+	if ( !hl2LaserOn || !owner || owner->health <= 0 || gameLocal.inCinematic ) {	// no laser in cutscenes
 		if ( hl2DotHandle != -1 ) {
 			gameRenderWorld->FreeEntityDef( hl2DotHandle );
 			hl2DotHandle = -1;
@@ -3252,9 +3263,7 @@ void idWeapon::Event_LaunchHL2Projectile( const char *defName, float spread, flo
 	angles.pitch += pitch;
 	idMat3 axis = angles.ToMat3();
 	float spreadRad = DEG2RAD( spread );
-	float ang = idMath::Sin( spreadRad * gameLocal.random.RandomFloat() );
-	float spin = DEG2RAD( 360.0f ) * gameLocal.random.RandomFloat();
-	idVec3 dir = axis[ 0 ] + axis[ 2 ] * ( ang * idMath::Sin( spin ) ) - axis[ 1 ] * ( ang * idMath::Cos( spin ) );
+	idVec3 dir = HL2SpreadDir( axis, spreadRad );
 	dir.Normalize();
 
 	idEntity *ent = NULL;
@@ -3433,9 +3442,7 @@ void idWeapon::Event_LaunchProjectiles( int num_projectiles, float spread, float
 			float spreadRad = DEG2RAD( spread );
 			muzzle_pos = muzzleOrigin + playerViewAxis[ 0 ] * 2.0f;
 			for( i = 0; i < num_projectiles; i++ ) {
-				ang = idMath::Sin( spreadRad * gameLocal.random.RandomFloat() );
-				spin = (float)DEG2RAD( 360.0f ) * gameLocal.random.RandomFloat();
-				dir = playerViewAxis[ 0 ] + playerViewAxis[ 2 ] * ( ang * idMath::Sin( spin ) ) - playerViewAxis[ 1 ] * ( ang * idMath::Cos( spin ) );
+				dir = HL2SpreadDir( playerViewAxis, spreadRad );
 				dir.Normalize();
 				gameLocal.clip.Translation( tr, muzzle_pos, muzzle_pos + dir * 4096.0f, NULL, mat3_identity, MASK_SHOT_RENDERMODEL, owner );
 				if ( tr.fraction < 1.0f ) {
@@ -3452,9 +3459,7 @@ void idWeapon::Event_LaunchProjectiles( int num_projectiles, float spread, float
 
 		float spreadRad = DEG2RAD( spread );
 		for( i = 0; i < num_projectiles; i++ ) {
-			ang = idMath::Sin( spreadRad * gameLocal.random.RandomFloat() );
-			spin = (float)DEG2RAD( 360.0f ) * gameLocal.random.RandomFloat();
-			dir = playerViewAxis[ 0 ] + playerViewAxis[ 2 ] * ( ang * idMath::Sin( spin ) ) - playerViewAxis[ 1 ] * ( ang * idMath::Cos( spin ) );
+			dir = HL2SpreadDir( playerViewAxis, spreadRad );
 			dir.Normalize();
 
 			if ( projectileEnt ) {

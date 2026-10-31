@@ -23,7 +23,7 @@ WORK = os.environ.get('D3HL2_WORK') or os.path.join(os.path.dirname(os.path.dirn
 WEAPONS = {
     'crowbar': 'v_crowbar', 'physcannon': 'v_physcannon', 'pistol': 'v_pistol', '357': 'v_357',
     'smg1': 'v_smg1', 'ar2': 'v_irifle', 'shotgun': 'v_shotgun', 'crossbow': 'v_crossbow',
-    'frag': 'v_grenade', 'rpg': 'v_rpg',
+    'frag': 'v_grenade', 'rpg': 'v_rpg', 'hands': 'v_hands',
 }
 
 # projectiles and props: name -> model path without .mdl; converted to models/md5/hl2/<name>/ with materials

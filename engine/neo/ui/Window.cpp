@@ -754,6 +754,23 @@ void idWindow::AddCommand(const char *_cmd) {
 idWindow::HandleEvent
 ================
 */
+// D3HL2: the deepest visible list or text window under the point
+idWindow *idWindow::HL2WheelTarget( float x, float y ) {
+	for ( int i = GetChildCount() - 1; i >= 0; i-- ) {
+		idWindow *child = GetChild( i );
+		if ( child && child->visible && child->Contains( x, y ) ) {
+			if ( dynamic_cast<idEditWindow *>( child ) || dynamic_cast<idListWindow *>( child ) ) {
+				return child;
+			}
+			idWindow *under = child->HL2WheelTarget( x, y );
+			if ( under ) {
+				return under;
+			}
+		}
+	}
+	return NULL;
+}
+
 const char *idWindow::HandleEvent(const sysEvent_t *event, bool *updateVisuals) {
 	static bool actionDownRun;
 	static bool actionUpRun;
@@ -774,6 +791,11 @@ const char *idWindow::HandleEvent(const sysEvent_t *event, bool *updateVisuals) 
 		if ( event->evType == SE_KEY && event->evValue2 &&
 				( event->evValue == K_MWHEELUP || event->evValue == K_MWHEELDOWN ) ) {
 			RunNamedEvent( event->evValue == K_MWHEELUP ? "MouseWheelUp" : "MouseWheelDown" );
+			// the list or text under the cursor, focused or not
+			idWindow *under = HL2WheelTarget( gui->CursorX(), gui->CursorY() );
+			if ( under ) {
+				return under->HandleEvent( event, updateVisuals );
+			}
 		}
 	}
 

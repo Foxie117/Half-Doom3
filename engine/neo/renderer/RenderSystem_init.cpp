@@ -59,9 +59,9 @@ const char *r_rendererArgs[] = { "best", "arb2", NULL };
 idCVar r_inhibitFragmentProgram( "r_inhibitFragmentProgram", "0", CVAR_RENDERER | CVAR_BOOL, "ignore the fragment program extension" );
 idCVar r_useLightPortalFlow( "r_useLightPortalFlow", "1", CVAR_RENDERER | CVAR_BOOL, "use a more precise area reference determination" );
 idCVar r_multiSamples( "r_multiSamples", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "number of antialiasing samples" );
-idCVar r_mode( "r_mode", "5", CVAR_ARCHIVE | CVAR_RENDERER | CVAR_INTEGER, "video mode number" );
+idCVar r_mode( "r_mode", "-2", CVAR_ARCHIVE | CVAR_RENDERER | CVAR_INTEGER, "video mode number" );
 idCVar r_displayRefresh( "r_displayRefresh", "0", CVAR_RENDERER | CVAR_INTEGER | CVAR_NOCHEAT, "optional display refresh rate option for vid mode", 0.0f, 200.0f );
-idCVar r_fullscreen( "r_fullscreen", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "0 = windowed, 1 = full screen" );
+idCVar r_fullscreen( "r_fullscreen", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "0 = windowed, 1 = full screen, 2 = window without a border (D3HL2)" );
 idCVar r_fullscreenDesktop( "r_fullscreenDesktop", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "0: 'real' fullscreen mode 1: keep resolution 'desktop' fullscreen mode" );
 idCVar r_customWidth( "r_customWidth", "720", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "custom screen width. set r_mode to -1 to activate" );
 idCVar r_customHeight( "r_customHeight", "486", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "custom screen height. set r_mode to -1 to activate" );
@@ -652,6 +652,35 @@ vidmode_t r_vidModes[] = {
 // DG: made this an enum so even stupid compilers accept it as array length below
 enum {	s_numVidModes = sizeof( r_vidModes ) / sizeof( r_vidModes[0] ) };
 
+/*
+====================
+R_HL2DefaultMode
+
+D3HL2: the options menu lists only real modes (build_menu.py, same list): the first start takes the biggest that fits the
+desktop. r_mode -1 still works from the command line.
+====================
+*/
+static void R_HL2DefaultMode( void ) {
+	static const int modes[] = { 3, 4, 5, 7, 8, 9, 10, 11, 13, 14, 15, 16, 23, 20, 26, 27 };
+	int desktopWidth, desktopHeight;
+
+	if ( r_mode.GetInteger() >= -1 || !GLimp_GetDesktopSize( &desktopWidth, &desktopHeight ) ) {
+		if ( r_mode.GetInteger() < -1 ) {
+			r_mode.SetInteger( 5 );
+		}
+		return;
+	}
+	int best = 5, bestArea = 0;
+	for ( int i = 0; i < (int)( sizeof( modes ) / sizeof( modes[0] ) ); i++ ) {
+		const vidmode_t &vm = r_vidModes[ modes[i] ];
+		if ( vm.width <= desktopWidth && vm.height <= desktopHeight && vm.width * vm.height > bestArea ) {
+			bestArea = vm.width * vm.height;
+			best = modes[i];
+		}
+	}
+	r_mode.SetInteger( best );
+}
+
 bool R_GetModeInfo( int *width, int *height, int mode ) {
 	vidmode_t	*vm;
 
@@ -794,13 +823,14 @@ void R_InitOpenGL( void ) {
 	//
 	// initialize OS specific portions of the renderSystem
 	//
+	R_HL2DefaultMode();
 	for ( i = 0 ; i < 2 ; i++ ) {
 		// set the parameters we are trying
 		R_GetModeInfo( &glConfig.vidWidth, &glConfig.vidHeight, r_mode.GetInteger() );
 
 		parms.width = glConfig.vidWidth;
 		parms.height = glConfig.vidHeight;
-		parms.fullScreen = r_fullscreen.GetBool();
+		parms.fullScreen = r_fullscreen.GetInteger() == 1;
 		parms.fullScreenDesktop = r_fullscreenDesktop.GetBool();
 		parms.displayHz = r_displayRefresh.GetInteger();
 		parms.multiSamples = r_multiSamples.GetInteger();
@@ -2120,7 +2150,7 @@ void R_VidRestart_f( const idCmdArgs &args ) {
 			parms.width = wantedWidth;
 			parms.height = wantedHeight;
 
-			parms.fullScreen = ( forceWindow ) ? false : r_fullscreen.GetBool();
+			parms.fullScreen = ( forceWindow ) ? false : r_fullscreen.GetInteger() == 1;
 			parms.fullScreenDesktop = r_fullscreenDesktop.GetBool();
 			parms.displayHz = r_displayRefresh.GetInteger();
 			// "vid_restart partial windowed" is used in case of errors to return to windowed mode
@@ -2168,12 +2198,12 @@ void R_VidRestart_f( const idCmdArgs &args ) {
 	glConfig.isInitialized = false;
 
 	// create the new context and vertex cache
-	bool latch = cvarSystem->GetCVarBool( "r_fullscreen" );
+	int latch = cvarSystem->GetCVarInteger( "r_fullscreen" );
 	if ( forceWindow ) {
 		cvarSystem->SetCVarBool( "r_fullscreen", false );
 	}
 	R_InitOpenGL();
-	cvarSystem->SetCVarBool( "r_fullscreen", latch );
+	cvarSystem->SetCVarInteger( "r_fullscreen", latch );
 
 	// regenerate all images
 	globalImages->ReloadAllImages();

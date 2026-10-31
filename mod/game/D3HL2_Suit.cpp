@@ -49,7 +49,17 @@ bool idPlayer::HL2HasSuit( void ) const {
 	return HL2SuitActive() && hl2HasSuit;
 }
 
+static const int HL2_SUIT_SONG_MS = 34600;		// the length of music/hl1_song11
+
 // CItemSuit::MyTouch
+void idPlayer::HL2SongThink( void ) {
+	if ( hl2SongEmitter && gameLocal.time >= hl2SongEnd ) {
+		hl2SongEmitter->StopSound( SND_CHANNEL_ANY );
+		hl2SongEmitter->Free( true );
+		hl2SongEmitter = NULL;
+	}
+}
+
 void idPlayer::HL2GiveSuit( void ) {
 	if ( hl2HasSuit ) {
 		return;
@@ -58,6 +68,16 @@ void idPlayer::HL2GiveSuit( void ) {
 	hl2AuxPower = 100.0f;
 	if ( HL2SuitActive() ) {
 		HL2SuitSay( "hl2_hev_aax" );
+		// the short theme of HL2's suit-up, and the weapons a no_Weapons map held back
+		// When the 256 OpenAL sources run out (Mars City's ambience) the engine takes the oldest one-shot sound's source
+		// and stops that sound, but leaves audible looping ones alone: so the song is "looping" on an emitter of its
+		// own, and HL2SongThink stops it at the end of the track
+		hl2SongEmitter = gameSoundWorld->AllocSoundEmitter();
+		if ( hl2SongEmitter ) {
+			hl2SongEmitter->StartSound( declManager->FindSound( "hl2_suit_song" ), SND_CHANNEL_ANY, 0.0f, SSF_GLOBAL | SSF_LOOPING );
+			hl2SongEnd = gameLocal.time + HL2_SUIT_SONG_MS;
+		}
+		hiddenWeapon = false;
 	}
 }
 
@@ -326,7 +346,8 @@ void idPlayer::HL2FlashlightToggle( void ) {
 }
 
 void idPlayer::HL2UpdateFlashlight( void ) {
-	if ( !hl2FlashlightOn || health <= 0 ) {
+	// the light stays switched on but out of a cutscene, it would shine from where the player stands
+	if ( !hl2FlashlightOn || health <= 0 || gameLocal.inCinematic || gameLocal.GetCamera() ) {
 		if ( hl2FlashlightHandle != -1 ) {
 			gameRenderWorld->FreeLightDef( hl2FlashlightHandle );
 			hl2FlashlightHandle = -1;

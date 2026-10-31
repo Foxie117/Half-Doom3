@@ -645,6 +645,14 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view ) 
 
 	// if the objective system is up, don't do normal drawing
 	if ( player->objectiveSystemOpen ) {
+		if ( g_hl2HideHud.GetBool() ) {
+			// D3HL2: the PDA stays out from under the pause menu and the console; the world would show the
+			// model's screen filling the view
+			renderSystem->SetColor4( 0.0f, 0.0f, 0.0f, 1.0f );
+			renderSystem->DrawStretchPic( 0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 0.0f, 1.0f, 1.0f, declManager->FindMaterial( "_white" ) );
+			renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
+			return;
+		}
 		player->objectiveSystem->Redraw( gameLocal.time );
 		return;
 	}

@@ -82,7 +82,7 @@ void idPlayer::HL2SelectionSound( const char *shader ) {
 
 bool idPlayer::HL2SelectionAllowed( void ) const {
 	return g_hl2WeaponSelect.GetBool() && !gameLocal.isMultiplayer && weaponEnabled && !spectating && !hiddenWeapon &&
-		!gameLocal.inCinematic && health > 0 && !gameLocal.world->spawnArgs.GetBool( "no_Weapons" );
+		!gameLocal.inCinematic && health > 0 && !HL2NoWeapons();
 }
 
 /*

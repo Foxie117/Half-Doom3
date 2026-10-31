@@ -192,7 +192,80 @@ EVENTS = f'''
 '''
 
 
+# Doom's pop-ups, drawn in one HL2 panel: (event, mode, label, body text state). HL2 has no such pop-ups, so the look is
+# its HudHintDisplay: a dark rounded box with yellow text
+NOTICES = (('newObjective', 1, 'NEW OBJECTIVE', 'objectivetitle'), ('newObjectiveComplete', 2, 'OBJECTIVE COMPLETE', 'objectivetitle'),
+           ('pdaPickup', 3, 'PDA DOWNLOADED', 'pda_text'), ('videoPickup', 4, 'VIDEO DISK DOWNLOADED', ''),
+           ('emailPickup', 5, 'NEW E-MAIL', ''), ('securityPickup', 6, 'SECURITY CLEARANCE UPDATED', ''),
+           ('tipWindowUp', 7, '', 'tiptitle'))
+NOTICE_CLOSE = ('closeObjective', 'tipWindowDown', 'pdaPickupHide', 'videoPickupHide')
+NOTICE_HIDE = ('ObjPopBox', 'ObjPopBoxC', 'TipPopBox', 'NewPDAVis', 'NewVidVis', 'PDABox1', 'PDABox2', 'PDABox1alt', 'PDABox2alt',
+               'PDABox3', 'PDABox4', 'PDABox5', 'PDANameDone', 'PDANewMail', 'PDAName1a', 'PDAName1', 'PDAName2a', 'PDAName2',
+               'PDAName3a', 'PDAName3', 'VidBox1', 'VidBox2', 'VidBox3', 'VidBox4', 'VidNameDone', 'VidName1a', 'VidName1')
+NOTICE_SECONDS = 6
+
+
+def span(text, name):
+    """(start, end) of a window, or None"""
+    m = re.search(r'windowDef\s+%s\s*\{' % name, text)
+    if not m:
+        return None
+    depth, i = 0, m.end() - 1
+    while True:
+        if text[i] == '{':
+            depth += 1
+        elif text[i] == '}':
+            depth -= 1
+            if depth == 0:
+                return m.start(), i + 1
+        i += 1
+
+
+def notice_windows():
+    x, y, w, h = 160, 46, 320, 52
+    state = '"gui::hl2n_mode"'
+    fg = '1, 0.863, 0, 0.9'
+    font = 'font\t\t"fonts/hl2verdana"\n\t\t\ttextscale\t' + scale(TALL_TEXT)
+    out = ['\n\twindowDef HL2Notice {\n\t\trect\t%d, %d, %d, %d\n\t\tcstAnchor\t4\n\t\tvisible\t(%s > 0)\n'
+           '\t\tbackground\t"guis/assets/hl2hud/box_320x52"\n\t\tmatcolor\t0, 0, 0, 0.55\n' % (x, y, w, h, state)]
+    for event, mode, label, body in NOTICES:
+        if label:
+            out.append('\t\twindowDef HL2NoticeLabel%d {\n\t\t\trect\t10, 6, 300, 12\n\t\t\tvisible\t(%s == %d)\n'
+                       '\t\t\ttext\t"%s"\n\t\t\tforecolor\t%s\n\t\t\t%s\n\t\t}\n' % (mode, state, mode, label, fg, font))
+        if body:
+            out.append('\t\twindowDef HL2NoticeBody%d {\n\t\t\trect\t10, %d, 300, 12\n\t\t\tvisible\t(%s == %d)\n'
+                       '\t\t\ttext\t"gui::%s"\n\t\t\tforecolor\t1, 1, 1, 0.9\n\t\t\t%s\n\t\t}\n'
+                       % (mode, 6 if not label else 22, state, mode, body, font))
+    # the objective's and the tip's long text
+    for name, mode_test, var in (('Obj', '%s <= 2' % state, 'objectivetext'), ('Tip', '%s == 7' % state, 'tip')):
+        out.append('\t\twindowDef HL2NoticeText%s {\n\t\t\trect\t10, %d, 300, 24\n\t\t\tvisible\t(%s)\n\t\t\ttext\t"gui::%s"\n'
+                   '\t\t\tforecolor\t1, 1, 1, 0.7\n\t\t\t%s\n\t\t}\n' % (name, 34 if name == 'Obj' else 22, mode_test, var, font))
+    out.append('\t\twindowDef HL2NoticeTimer {\n\t\t\trect\t0, 0, 0, 0\n\t\t\tnotime\t1\n\t\t\tonTime %d {\n'
+               '\t\t\t\tset "gui::hl2n_mode" "0" ;\n\t\t\t}\n\t\t}\n\t}\n' % (NOTICE_SECONDS * 1000))
+    return ''.join(out)
+
+
+def notices(text, nl):
+    """Doom's pop-ups stay as they are, only hidden: the mod's and the gui's handlers still find them by name"""
+    for name in NOTICE_HIDE:
+        found = span(text, name)
+        assert found, name
+        a, b = found
+        text = text[:a] + 'windowDef D3HL2Hide%s {%s\t\trect\t0, 0, 640, 480%s\t\tvisible\t0%s' % (name, nl, nl, nl) + text[a:b] + nl + '\t}' + text[b:]
+    for event, mode, _, _ in NOTICES:
+        new, n = re.subn(r'(onNamedEvent %s\s*\{)' % event, lambda m: m.group(1) + nl + '\t\tset "gui::hl2n_mode" "%d" ;' % mode + nl
+                         + '\t\tresetTime "HL2NoticeTimer" "0" ;', text)
+        assert n == 1, event
+        text = new
+    for event in NOTICE_CLOSE:
+        new, n = re.subn(r'(onNamedEvent %s\s*\{)' % event, lambda m: m.group(1) + nl + '\t\tset "gui::hl2n_mode" "0" ;', text)
+        assert n == 1, event
+        text = new
+    return text
+
+
 def main(base, mod):
+    build_selector.DOOM_BASE = base
     newest = None
     for p in sorted(glob.glob(os.path.join(base, 'pak*.pk4'))):
         if 'guis/hud.gui' in zipfile.ZipFile(p).namelist():
@@ -266,6 +339,50 @@ def main(base, mod):
     for old, new, count in MOVE_ALL:
         assert text.count(old) == count, (old, text.count(old))
         text = text.replace(old, new)
+    # Doom's audio log as its radio: the same panel beside the status row, yellow scrolling text, no shear
+    for name, new in (('AudioWinBG1', RADIO_BG.replace('RadioWinBG1', 'AudioWinBG1').replace('rect\t\t0, 0, 128, 30', 'rect\t\t120, -7, 128, 30')), ('AudioWinBG2', '')):
+        a, b = window(name)
+        text = text[:a] + new.replace('\n', nl) + text[b:]
+    for name in ('AudioWin2Scroll1', 'AudioWin2Scroll2'):
+        a, b = window(name)
+        block = text[a:b]
+        block = re.sub(r'textscale 0\.2\d', 'textscale ' + scale(TALL_TEXT), block)
+        block = re.sub(r'font\s+"fonts/bank"', 'font\t"fonts/hl2verdana"', block)
+        block = re.sub(r'forecolor\s+[\d., ]+', 'forecolor\t' + FG, block, count=2)
+        block = re.sub(r'[ \t]*shear 0, -0\.33\r?\n', '', block)
+        text = text[:a] + block + text[b:]
+    a, b = window('AudioWaveForm')
+    block = re.sub(r'matcolor [\d., ]+', 'matcolor ' + FG, text[a:b])
+    block = re.sub(r'[ \t]*shear 0, -0\.4\r?\n', '', block)
+    text = text[:a] + block + text[b:]
+    # the scrolling text and the wave fill the panel: Doom's window was 42 wide
+    a, b = window('AudioWin2')
+    text = text[:a] + re.sub(r'rect 132, -3, 42, 20', 'rect 128, -4, 112, 14', text[a:b], count=1) + text[b:]
+    a, b = window('AudioWaveForm')
+    text = text[:a] + re.sub(r'rect\s+132, 4, 43, 12', 'rect\t\t128, 8, 112, 12', text[a:b], count=1) + text[b:]
+    text = text.replace('"-18 402 248 64"', '"140 402 248 64"').replace('"-18 402 100 64"', '"140 402 100 64"')
+    text = notices(text, nl)
+    # the name of who you look at and "Talk": a HUD panel with HUD labels, as HEALTH and SUIT; the shadows go
+    for name in ('NPCName2', 'NPCName1'):
+        a, b = span(text, name)
+        block = re.sub(r'font\s+"fonts/bank"', 'font\t"fonts/hl2verdana"', text[a:b])
+        block = re.sub(r'textscale\s+[\d.]+', 'textscale\t' + scale(TALL_TEXT + 1), block)
+        block = re.sub(r'[ \t]*shear [^\n]*\n', '', block)
+        text = text[:a] + block + text[b:]
+
+    def label(m):
+        def colour(c):
+            return '"0 0 0 0"' if c.group(1) == '0' else '"1 0.863 0 0.8"'
+        if 'a::' in m.group(0):
+            return re.sub(r'"[\d.]+ [\d.]+ [\d.]+ ([\d.]+)"', '"0 0 0 0"', m.group(0))
+        return re.sub(r'"[\d.]+ [\d.]+ [\d.]+ ([\d.]+)"', colour, m.group(0))
+    text = re.sub(r'(?m)^.*"NPCName[12]a?::forecolor".*$', label, text)
+    a, b = span(text, 'NPCName1a')
+    text = text[:a] + re.sub(r'visible\s+\S+', '', text[a:b]) + text[b:]
+    panel = ('windowDef HL2TalkPanel {\n\t\trect\t346, 216, 150, 32\n\t\tvisible\t("Desktop::talk" == 1)\n\t\tbackground\t"guis/assets/hl2hud/box_150x32"\n'
+             '\t\tmatcolor\t' + BG + '\n\t\tcstAnchor\t4\n\t}\n\t').replace('\n', nl)
+    a, _ = span(text, 'NPCName2a')
+    text = text[:a] + panel + text[a:]
     # add the HL2 handlers right after the Desktop header, the HL2 windows before Desktop's closing brace
     head = 'windowDef Desktop {'
     assert text.startswith(head)
@@ -274,11 +391,13 @@ def main(base, mod):
     # HL2's status panels need the suit (HIDEHUD_NEEDSUIT): the mod sets gui::hl2_suit (idPlayer::UpdateHL2Suit)
     suit = ('\n\twindowDef HL2NeedSuit {\n\t\trect\t0, 0, 640, 480\n\t\tvisible\t"gui::hl2_suit"\n'
             + hl2_windows().replace('\n', '\n\t') + '\n\t}\n')
-    text = text[:end] + (suit + build_selector.windows(HL2_RESOURCE, mod) +
+    text = text[:end] + (notice_windows() + suit + build_selector.windows(HL2_RESOURCE, mod) +
                          build_selector.history_windows(HL2_RESOURCE, mod)).replace('\n', nl) + text[end:]
     text = '// D3HL2: built by tools/build_hud.py from Doom 3 ' + os.path.basename(newest) + ' guis/hud.gui' + nl + text
 
     os.makedirs(os.path.join(mod, 'guis'), exist_ok=True)
+    rounded_box(os.path.join(mod, 'guis', 'assets', 'hl2hud', 'box_320x52.tga'), 320, 52, 6)
+    rounded_box(os.path.join(mod, 'guis', 'assets', 'hl2hud', 'box_150x32.tga'), 150, 32, 5)
     open(os.path.join(mod, 'guis', 'hud.gui'), 'w', encoding='latin1', newline='').write(text)
 
     assets = os.path.join(mod, 'guis', 'assets', 'hl2hud')
