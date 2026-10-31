@@ -862,13 +862,18 @@ bool	idConsoleLocal::ProcessEvent( const sysEvent_t *event, bool forceAccept ) {
 		if ( keyCatching ) {
 			Close();
 			cvarSystem->SetCVarBool( "ui_chat", false );
+			// D3HL2: as HL2, the console key leaves the pause menu too
+			if ( con_hl2Style.GetBool() && sessLocal.mapSpawned && !session->IsMultiplayer() ) {
+				sessLocal.ExitMenu();
+			}
 		} else {
-			consoleField.Clear();
-			keyCatching = true;
-			// D3HL2: as HL2, the console opens over the pause menu: the game stops
+			// D3HL2: as HL2, the console opens over the pause menu: the game stops. StartMenu closes the
+			// console, so it comes first
 			if ( con_hl2Style.GetBool() && !session->IsMultiplayer() ) {
 				session->StartMenu();
 			}
+			consoleField.Clear();
+			keyCatching = true;
 			if ( idKeyInput::IsDown( K_SHIFT ) && event->evValue != K_ESCAPE ) {
 				// if the shift key is down, don't open the console as much
 				// except we used shift+esc.

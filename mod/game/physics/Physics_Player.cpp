@@ -46,7 +46,8 @@ const float PM_AIRACCELERATE	= 1.0f;
 const float PM_WATERACCELERATE	= 4.0f;
 const float PM_FLYACCELERATE	= 8.0f;
 
-const float PM_FRICTION			= 4.0f;		// D3HL2: sv_friction
+const float PM_FRICTION			= 6.0f;
+const float PM_HL2_FRICTION		= 4.0f;		// D3HL2: sv_friction
 const float PM_AIRFRICTION		= 0.0f;
 const float PM_HL2_AIRACCELERATE	= 10.0f;	// D3HL2: sv_airaccelerate
 const float PM_HL2_AIRSPEEDCAP	= 30.0f;	// D3HL2: the speed air control aims for, all that bunny hops live on
@@ -476,7 +477,7 @@ void idPhysics_Player::Friction( void ) {
 			// if getting knocked back, no friction
 			if ( !(current.movementFlags & PMF_TIME_KNOCKBACK) ) {
 				control = speed < PM_STOPSPEED ? PM_STOPSPEED : speed;
-				drop += control * PM_FRICTION * frametime;
+				drop += control * ( g_hl2Movement.GetBool() ? PM_HL2_FRICTION : PM_FRICTION ) * frametime;
 			}
 		}
 	}
@@ -630,10 +631,15 @@ void idPhysics_Player::AirMove( void ) {
 
 	// D3HL2: HL2's air control: the push is scaled by the full wish speed, the target capped low, so strafing
 	// while turning gains speed without limit
-	float aimSpeed = Min( wishspeed, PM_HL2_AIRSPEEDCAP );
-	float addSpeed = aimSpeed - current.velocity * wishdir;
-	if ( addSpeed > 0.0f ) {
-		current.velocity += Min( addSpeed, PM_HL2_AIRACCELERATE * wishspeed * frametime ) * wishdir;
+	if ( g_hl2Movement.GetBool() ) {
+		float aimSpeed = Min( wishspeed, PM_HL2_AIRSPEEDCAP );
+		float addSpeed = aimSpeed - current.velocity * wishdir;
+		if ( addSpeed > 0.0f ) {
+			current.velocity += Min( addSpeed, PM_HL2_AIRACCELERATE * wishspeed * frametime ) * wishdir;
+		}
+	} else {
+		// not on ground, so little effect on velocity
+		idPhysics_Player::Accelerate( wishdir, wishspeed, PM_AIRACCELERATE );
 	}
 
 	// we may have a ground plane that is very steep, even
@@ -1215,7 +1221,7 @@ bool idPhysics_Player::CheckJump( void ) {
 	// sprinting). Over that the bonus turns negative, and its sign still follows the move key: jumping with the
 	// back key while above the limit pushes forward (the accelerated back hop)
 	idVec3 flatForward = viewForward - ( viewForward * gravityNormal ) * gravityNormal;
-	if ( flatForward.Normalize() > 0.0f ) {
+	if ( g_hl2Movement.GetBool() && flatForward.Normalize() > 0.0f ) {
 		const float share = hl2Sprinting ? 0.1f : 0.5f;
 		idVec3 flatVelocity = current.velocity - ( current.velocity * gravityNormal ) * gravityNormal;
 		float forwardMove = command.forwardmove / 127.0f * playerSpeed;

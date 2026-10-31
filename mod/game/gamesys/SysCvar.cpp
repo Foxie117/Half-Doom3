@@ -124,6 +124,8 @@ idCVar g_debugCinematic(			"g_debugCinematic",			"0",			CVAR_GAME | CVAR_BOOL, "
 idCVar g_stopTime(					"g_stopTime",				"0",			CVAR_GAME | CVAR_BOOL, "" );
 idCVar g_damageScale(				"g_damageScale",			"1",			CVAR_GAME | CVAR_FLOAT | CVAR_ARCHIVE, "scale final damage on player by this factor" );
 idCVar g_armorProtection(			"g_armorProtection",		"0.3",			CVAR_GAME | CVAR_FLOAT | CVAR_ARCHIVE, "armor takes this percentage of damage" );
+idCVar g_hl2Movement(			"g_hl2Movement",			"1",			CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "D3HL2: Half-Life 2 movement; 0 = Doom 3's" );
+idCVar g_hl2HideHud(			"g_hl2HideHud",				"0",			CVAR_GAME | CVAR_BOOL, "D3HL2: set by the engine while the pause menu is open" );
 idCVar g_hl2ViewModelLag(		"g_hl2ViewModelLag",		"1",			CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "D3HL2: Half-Life 2 view model lag (CalcViewModelLag) instead of Doom's turning sway" );
 idCVar g_hl2ViewEffects(			"g_hl2ViewEffects",			"1",			CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "D3HL2: Half-Life 2 damage indicator instead of Doom's tunnel vision, blood blobs, double vision and armor flash" );
 idCVar g_hl2WeaponSelect(			"g_hl2WeaponSelect",		"1",			CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "D3HL2: Half-Life 2 weapon selection menu (keys 1-6, wheel, attack to pick)" );

@@ -654,7 +654,8 @@ def options_pages():
             checkbox('GMDecals', 250, 146, 'Bullet holes and scorch marks', 'g_decals', w=230),
             checkbox('GMBrass', 35, 172, 'Ejected shells', 'g_showBrass', w=200),
             checkbox('GMDoubleVision', 250, 172, 'Double vision when hurt', 'g_doubleVision', w=230),
-            checkbox('GMViewLag', 35, 198, 'Weapon sway (HL2 view model lag)', 'g_hl2ViewModelLag', w=300)]
+            checkbox('GMViewLag', 35, 198, 'Weapon sway (HL2 view model lag)', 'g_hl2ViewModelLag', w=300),
+            checkbox('GMMovement', 35, 224, 'Half-Life 2 movement (off: Doom 3 movement)', 'g_hl2Movement', w=400)]
     pages.append(W('PageGame', rect(0, 0, 495, 313), 'visible\t("gui::opt_tab" == 5)', kids=kids))
     return pages
 

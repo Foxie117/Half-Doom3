@@ -445,6 +445,8 @@ public:
 	void					HL2UpdateFlashlight( void );
 	void					UpdateHL2Suit( void );
 	bool					hl2DeathReleased;
+	float					hl2BobTime;			// HL2ViewModelBob, not saved
+	int						hl2BobLast;
 	idEntityPtr<idEntity>	hl2Charger;				// the health station being used
 	int						hl2ChargerOn;			// CNewWallHealth::m_iOn: 0 off, 1 started, 2 looping
 	int						hl2ChargerNext;
@@ -679,6 +681,7 @@ private:
 	idVec3					hl2LastFacing;			// D3HL2: CBaseViewModel::m_vecLastFacing
 	int						hl2LastFacingTime;
 	void					HL2ViewModelLag( idVec3 &origin, const idMat3 &viewAxis );
+	void					HL2ViewModelBob( idVec3 &origin, idAngles &angles, const idMat3 &viewAxis );
 	static const int		NUM_LOGGED_ACCELS = 16;			// for weapon turning angle offsets
 	loggedAccel_t			loggedAccel[NUM_LOGGED_ACCELS];	// [currentLoggedAccel & (NUM_LOGGED_ACCELS-1)]
 	int						currentLoggedAccel;

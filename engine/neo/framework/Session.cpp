@@ -2529,7 +2529,10 @@ void idSessionLocal::Draw() {
 		// D3HL2: the pause menu over the frozen game, as HL2's (the menu GUI sets "drawGame")
 		if ( guiActive == guiMainMenu && mapSpawned && game && !com_skipGameDraw.GetBool() &&
 			guiActive->State().GetBool( "drawGame" ) && GetLocalClientNum() >= 0 ) {
+			// D3HL2: no HUD behind the pause menu
+			cvarSystem->SetCVarBool( "g_hl2HideHud", true );
 			game->Draw( GetLocalClientNum() );
+			cvarSystem->SetCVarBool( "g_hl2HideHud", false );
 		}
 
 		guiActive->Redraw( com_frameTime );

@@ -1030,6 +1030,8 @@ idPlayer::idPlayer() {
 	hl2KickLast				= 0;
 	hl2HistorySlot			= 0;
 	hl2DeathReleased		= false;
+	hl2BobTime				= 0.0f;
+	hl2BobLast				= 0;
 	maxRespawnTime			= 0;
 
 	firstPersonViewOrigin	= vec3_zero;
@@ -2704,6 +2706,9 @@ void idPlayer::DrawHUD( idUserInterface *_hud ) {
 	}
 	if ( health <= 0 && !gameLocal.isMultiplayer ) {
 		return;		// D3HL2: HIDEHUD_PLAYERDEAD
+	}
+	if ( g_hl2HideHud.GetBool() ) {
+		return;		// D3HL2: the pause menu is open
 	}
 
 	UpdateHudStats( _hud );
@@ -5959,13 +5964,16 @@ void idPlayer::AdjustSpeed( void ) {
 	float speed;
 	float rate;
 
+	if ( !g_hl2Movement.GetBool() ) {
+		hl2Sprinting = false;
+	}
 	if ( spectating ) {
 		speed = pm_spectatespeed.GetFloat();
 		bobFrac = 0.0f;
 	} else if ( noclip ) {
 		speed = pm_noclipspeed.GetFloat();
 		bobFrac = 0.0f;
-	} else if ( HL2SuitActive() ) {
+	} else if ( HL2SuitActive() && g_hl2Movement.GetBool() ) {
 		speed = HL2Sprint();		// D3HL2: HL2 walk / sprint on aux power instead of Doom's run and stamina
 	} else if ( !physicsObj.OnLadder() && ( usercmd.buttons & BUTTON_RUN ) && ( usercmd.forwardmove || usercmd.rightmove ) && ( usercmd.upmove >= 0 ) ) {
 		if ( !gameLocal.isMultiplayer && !physicsObj.IsCrouching() && !PowerUpActive( ADRENALINE ) ) {
@@ -7447,6 +7455,42 @@ void idPlayer::HL2ViewModelLag( idVec3 &origin, const idMat3 &viewAxis ) {
 }
 
 /*
+===============
+idPlayer::HL2ViewModelBob
+
+D3HL2: HL2's weapon bob: one wave for the height, one of half the frequency for the side, both grow with the
+speed up to 320 and hold 30% of their size as a constant offset. The wave's phase also runs with the speed.
+===============
+*/
+static float HL2BobWave( float time, float length, float speed ) {
+	const float rise = 0.5f;
+	float phase = ( time - idMath::Floor( time / length ) * length ) / length;
+	phase = phase < rise ? idMath::PI * phase / rise : idMath::PI + idMath::PI * ( phase - rise ) / ( 1.0f - rise );
+	float size = speed * 0.005f;
+	return idMath::ClampFloat( -7.0f, 4.0f, size * 0.3f + size * 0.7f * idMath::Sin( phase ) );
+}
+
+void idPlayer::HL2ViewModelBob( idVec3 &origin, idAngles &angles, const idMat3 &viewAxis ) {
+	const float cycle = 0.45f;
+	idVec3 vel = physicsObj.GetLinearVelocity();
+	vel -= ( vel * physicsObj.GetGravityNormal() ) * physicsObj.GetGravityNormal();
+	float speed = Min( vel.Length(), 320.0f );
+
+	hl2BobTime += MS2SEC( gameLocal.time - hl2BobLast ) * speed / 320.0f;
+	hl2BobLast = gameLocal.time;
+
+	float vertical = HL2BobWave( hl2BobTime, cycle, speed );
+	float lateral = HL2BobWave( hl2BobTime, cycle * 2.0f, speed );
+
+	origin += viewAxis[0] * ( vertical * 0.1f );
+	origin -= physicsObj.GetGravityNormal() * ( vertical * 0.1f );
+	origin -= viewAxis[1] * ( lateral * 0.8f );
+	angles.roll += vertical * 0.5f;
+	angles.pitch -= vertical * 0.4f;
+	angles.yaw -= lateral * 0.3f;
+}
+
+/*
 ==============
 idPlayer::CalculateViewWeaponPos
 
@@ -7466,6 +7510,16 @@ void idPlayer::CalculateViewWeaponPos( idVec3 &origin, idMat3 &axis ) {
 	// these cvars are just for hand tweaking before moving a value to the weapon def
 	idVec3	gunpos( g_gun_x.GetFloat(), g_gun_y.GetFloat(), g_gun_z.GetFloat() );
 
+	// D3HL2: HL2 has only the turning lag and the walk bob: no strafe shift, landing drop or idle drift
+	if ( g_hl2ViewModelLag.GetBool() ) {
+		origin = viewOrigin + gunpos * viewAxis;
+		HL2ViewModelLag( origin, viewAxis );
+		angles.Zero();
+		HL2ViewModelBob( origin, angles, viewAxis );
+		axis = angles.ToMat3() * viewAxis;
+		return;
+	}
+
 	// as the player changes direction, the gun will take a small lag
 	idVec3	gunOfs = GunAcceleratingOffset();
 	origin = viewOrigin + ( gunpos + gunOfs ) * viewAxis;
@@ -7483,9 +7537,7 @@ void idPlayer::CalculateViewWeaponPos( idVec3 &origin, idMat3 &axis ) {
 	angles.pitch	= xyspeed * bobfracsin * 0.005f;
 
 	// gun angles from turning
-	if ( g_hl2ViewModelLag.GetBool() ) {
-		HL2ViewModelLag( origin, viewAxis );		// D3HL2
-	} else if ( gameLocal.isMultiplayer ) {
+	if ( gameLocal.isMultiplayer ) {
 		idAngles offset = GunTurningOffset();
 		offset *= g_mpWeaponAngleScale.GetFloat();
 		angles += offset;
