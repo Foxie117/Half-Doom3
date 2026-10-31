@@ -22,7 +22,7 @@ games and builds the mod on your computer.
 
 To switch Half-Life 2 to the right branch: Steam, Half-Life 2, Properties, Betas, choose `steam_legacy`, then let it update.
 
-Windows 10 or 11, 64-bit, and about 300 MB of disk space.
+Windows 10 or 11, 64-bit, and about 1.8 GB of disk space.
 
 ## Install
 
@@ -31,8 +31,8 @@ Windows 10 or 11, 64-bit, and about 300 MB of disk space.
 3. Choose an install folder and press **Install**. It takes about a minute.
 4. Press **Play**, or start `HalfDoom3.exe` in that folder or the desktop shortcut.
 
-Both games are only read. The install folder links to Doom 3's `base` folder, so keep Doom 3 where it is.
-Saves, settings and logs are in the `userdata` folder inside the install folder, so install somewhere you can write to,
+Both games are only read. The install folder is complete: Doom 3's data is copied into it, so you can move it anywhere.
+Saves, settings and logs are in the `userdata` folder inside it and move along with it. Keep it somewhere you can write to,
 not `Program Files`. To uninstall, delete the install folder; this removes your saves too.
 
 Windows SmartScreen may warn about the installer because it is not signed.

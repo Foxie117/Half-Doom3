@@ -3,7 +3,7 @@
 Window:   HalfDoom3-Setup.exe
 Scripted: HalfDoom3-Setup.exe --doom <dir> --hl2 <dir> --out <dir>
 
-Nothing of either game is shipped. The games are only read; everything goes into the install folder.
+Nothing of either game is shipped. The games are only read; everything goes into the install folder, which then runs from anywhere.
 """
 import argparse
 import os
@@ -35,7 +35,7 @@ DIM = '#a6a6a6'
 ORANGE = '#ff6b26'
 ORANGE_HOT = '#ff8a50'
 RED = '#a90018'
-BUILD_STEPS = 10        # the "== name" lines of build_all
+BUILD_STEPS = 11        # the "== name" lines of build_all and copy_base
 
 
 def check_doom(path):
@@ -62,15 +62,20 @@ def hl2_build(path):
     return ''
 
 
-def link_base(doom, out):
-    """the game data stays where it is: a junction, or a copy where that fails (another drive format)"""
+def copy_base(doom, out):
+    """Doom 3's data goes into the install, so the folder runs from anywhere with no link to the game"""
+    print('== Doom 3 data', flush=True)
     base = os.path.join(out, 'base')
-    if os.path.lexists(base):
-        return
-    r = subprocess.run(['cmd', '/c', 'mklink', '/J', base, os.path.join(doom, 'base')], stdin=subprocess.DEVNULL,
-                       capture_output=True, creationflags=NO_WINDOW)
-    if r.returncode != 0:
-        shutil.copytree(os.path.join(doom, 'base'), base)
+    if getattr(os.path, 'isjunction', lambda p: False)(base):
+        os.rmdir(base)      # an older install's link: only the link goes
+    os.makedirs(base, exist_ok=True)
+    source = os.path.join(doom, 'base')
+    for name in sorted(os.listdir(source)):
+        if name.lower().startswith('pak') and name.lower().endswith('.pk4'):
+            src, dst = os.path.join(source, name), os.path.join(base, name)
+            if not os.path.exists(dst) or os.path.getsize(dst) != os.path.getsize(src):
+                print('Copying ' + name, flush=True)
+                shutil.copyfile(src, dst)
 
 
 def desktop_shortcut(out):
@@ -98,7 +103,7 @@ def install(doom, hl2, out, log=print):
         log('Copying the engine...')
         for f in os.listdir(os.path.join(PAYLOAD, 'game')):
             shutil.copy2(os.path.join(PAYLOAD, 'game', f), out)
-        link_base(doom, out)
+        copy_base(doom, out)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     log('Done.')
@@ -141,7 +146,7 @@ def gui():
     fields = {}
     rows = (('doom', 'Doom 3', 'Original 2004 game, patch 1.3.1. Not BFG Edition.', STEAM_DOOM),
             ('hl2', 'Half-Life 2', 'Steam beta branch steam_legacy.', STEAM_HL2),
-            ('out', 'Install to', 'Needs about 300 MB.', os.path.join(os.path.expanduser('~'), 'Games', 'Half Doom 3')))
+            ('out', 'Install to', 'Needs about 1.8 GB.', os.path.join(os.path.expanduser('~'), 'Games', 'Half Doom 3')))
     for i, (key, label, hint, default) in enumerate(rows):
         head = tk.Frame(panel, bg=BG)
         head.grid(row=i * 2, column=0, columnspan=2, sticky='we', pady=(8 if i else 0, 2))
