@@ -1,4 +1,9 @@
-# D3inHL2
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="installer/art/logo-dark.svg">
+    <img src="installer/art/logo.svg" alt="Half Doom 3" width="640">
+  </picture>
+</p>
 
 Doom 3 played with Half-Life 2's weapons, HUD, suit, menus and game feel. An unofficial fan project.
 
@@ -21,10 +26,10 @@ Windows 10 or 11, 64-bit, and about 300 MB of disk space.
 
 ## Install
 
-1. Download `D3inHL2-Setup.exe` from Releases.
+1. Download `HalfDoom3-Setup.exe` from Releases.
 2. Run it and check the Doom 3 and Half-Life 2 folders.
 3. Choose an install folder and press **Install**. It takes about a minute.
-4. Start `Play D3inHL2.bat` in that folder.
+4. Press **Play**, or start `HalfDoom3.exe` in that folder or the desktop shortcut.
 
 Both games are only read. The install folder links to Doom 3's `base` folder, so keep Doom 3 where it is.
 To uninstall, delete the install folder.
@@ -51,7 +56,7 @@ Needs Visual Studio 2019, CMake, the [dhewm3 Windows libraries](https://github.c
 installer\build_setup.ps1 -Libs <dhewm3-libs>\x86_64-w64-mingw32
 ```
 
-The result is `dist\D3inHL2-Setup.exe`.
+The result is `dist\HalfDoom3-Setup.exe`.
 
 | Folder | Contents |
 |---|---|

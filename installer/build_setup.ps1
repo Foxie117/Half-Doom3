@@ -1,4 +1,4 @@
-# Build D3inHL2-Setup.exe from this tree. Needs VS2019, CMake, Python with pyinstaller, numpy, pillow, imageio-ffmpeg
+# Build HalfDoom3-Setup.exe from this tree. Needs VS2019, CMake, Python with pyinstaller, numpy, pillow, imageio-ffmpeg
 # and the dhewm3 Windows libraries (https://github.com/dhewm/dhewm3-libs).
 # Usage: build_setup.ps1 -Libs <dhewm3-libs\x86_64-w64-mingw32> [-Build <dir>]
 param(
@@ -17,7 +17,8 @@ cmake --build "$Build\mod" --config Release -- /m /v:minimal
 $payload = "$Build\payload"
 Remove-Item -Recurse -Force $payload -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$payload\game" | Out-Null
-Copy-Item "$Build\engine\Release\dhewm3.exe", "$Build\mod\Release\d3hl2.dll" "$payload\game"
+Copy-Item "$Build\engine\Release\dhewm3.exe" "$payload\game\HalfDoom3.exe"
+Copy-Item "$Build\mod\Release\d3hl2.dll" "$payload\game"
 foreach ($d in 'SDL2.dll', 'OpenAL32.dll', 'libcurl-4.dll') {
     Copy-Item (Get-ChildItem $Libs -Recurse -Filter $d | Select-Object -First 1).FullName "$payload\game"
 }
@@ -25,9 +26,9 @@ $ffmpeg = & $Python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_e
 Copy-Item $ffmpeg "$payload\ffmpeg.exe"
 
 Push-Location $PSScriptRoot
-& $Python -m PyInstaller --noconfirm --onefile --windowed --name D3inHL2-Setup --distpath "$root\dist" --workpath "$Build\pyi" --specpath "$Build\pyi" `
-    --add-data "$payload;payload" --add-data "$root\data;data" --add-data "$root\tools;tools" --paths "$root\tools" `
+& $Python -m PyInstaller --noconfirm --onefile --windowed --name HalfDoom3-Setup --icon "$PSScriptRoot\art\icon.ico" --distpath "$root\dist" --workpath "$Build\pyi" --specpath "$Build\pyi" `
+    --add-data "$payload;payload" --add-data "$PSScriptRoot\art;art" --add-data "$root\data;data" --add-data "$root\tools;tools" --paths "$root\tools" `
     --hidden-import numpy --hidden-import PIL.ImageFont --hidden-import PIL.ImageFilter --hidden-import PIL.ImageDraw `
     install.py
 Pop-Location
-Get-Item "$root\dist\D3inHL2-Setup.exe" | Select-Object Name, Length
+Get-Item "$root\dist\HalfDoom3-Setup.exe" | Select-Object Name, Length

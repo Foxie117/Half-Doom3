@@ -1,7 +1,7 @@
-"""D3inHL2 installer: builds the mod from the player's own Doom 3 and Half-Life 2.
+"""Half Doom 3 installer: builds the mod from the player's own Doom 3 and Half-Life 2.
 
-Window:   D3inHL2-Setup.exe
-Scripted: D3inHL2-Setup.exe --doom <dir> --hl2 <dir> --out <dir>
+Window:   HalfDoom3-Setup.exe
+Scripted: HalfDoom3-Setup.exe --doom <dir> --hl2 <dir> --out <dir>
 
 Nothing of either game is shipped. The games are only read; everything goes into the install folder.
 """
@@ -17,18 +17,32 @@ import traceback
 FROZEN = getattr(sys, 'frozen', False)
 HERE = sys._MEIPASS if FROZEN else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAYLOAD = os.path.join(HERE, 'payload')
+ART = os.path.join(HERE, 'art') if FROZEN else os.path.join(HERE, 'installer', 'art')
 sys.path.insert(0, os.path.join(HERE, 'tools'))
 
 STEAM_DOOM = r'C:\Program Files (x86)\Steam\steamapps\common\Doom 3'
 STEAM_HL2 = r'C:\Program Files (x86)\Steam\steamapps\common\Half-Life 2'
 TESTED_HL2_BUILD = '8491853'
+GAME_EXE = 'HalfDoom3.exe'
+NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+
+# the icon's colours
+BG = '#232323'
+FIELD = '#161616'
+LINE = '#3a3a3a'
+TEXT = '#f7f7f6'
+DIM = '#a6a6a6'
+ORANGE = '#ff6b26'
+ORANGE_HOT = '#ff8a50'
+RED = '#a90018'
+BUILD_STEPS = 10        # the "== name" lines of build_all
 
 
 def check_doom(path):
     if os.path.exists(os.path.join(path, 'base', 'pak000.pk4')) and os.path.exists(os.path.join(path, 'base', 'pak008.pk4')):
         return None
     if os.path.isdir(os.path.join(path, 'base', 'wads')):
-        return 'This is DOOM 3: BFG Edition. D3inHL2 needs the original Doom 3 (2004).'
+        return 'This is DOOM 3: BFG Edition. Half Doom 3 needs the original Doom 3 (2004).'
     return 'Doom 3 not found here: need base\\pak000.pk4 to base\\pak008.pk4 (original Doom 3, patch 1.3.1).'
 
 
@@ -54,9 +68,18 @@ def link_base(doom, out):
     if os.path.lexists(base):
         return
     r = subprocess.run(['cmd', '/c', 'mklink', '/J', base, os.path.join(doom, 'base')], stdin=subprocess.DEVNULL,
-                       capture_output=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                       capture_output=True, creationflags=NO_WINDOW)
     if r.returncode != 0:
         shutil.copytree(os.path.join(doom, 'base'), base)
+
+
+def desktop_shortcut(out):
+    exe = os.path.join(out, GAME_EXE).replace("'", "''")
+    folder = out.replace("'", "''")
+    script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop') + '\\Half Doom 3.lnk');"
+              "$s.TargetPath = '%s'; $s.WorkingDirectory = '%s'; $s.Save()" % (exe, folder))
+    subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], stdin=subprocess.DEVNULL,
+                   capture_output=True, creationflags=NO_WINDOW)
 
 
 def install(doom, hl2, out, log=print):
@@ -76,83 +99,142 @@ def install(doom, hl2, out, log=print):
         for f in os.listdir(os.path.join(PAYLOAD, 'game')):
             shutil.copy2(os.path.join(PAYLOAD, 'game', f), out)
         link_base(doom, out)
-        with open(os.path.join(out, 'Play D3inHL2.bat'), 'w') as f:
-            f.write('@echo off\r\ncd /d "%~dp0"\r\nstart "" dhewm3.exe +set fs_game d3hl2\r\n')
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    log('Done. Start "Play D3inHL2.bat" in ' + out)
+    log('Done.')
 
 
 def gui():
     import tkinter as tk
-    from tkinter import filedialog, messagebox, scrolledtext
+    from tkinter import filedialog, font, messagebox, ttk
 
     root = tk.Tk()
-    root.title('D3inHL2 Setup')
-    root.geometry('640x420')
+    root.title('Half Doom 3 Setup')
+    root.geometry('640x520')
+    root.resizable(False, False)
+    root.configure(bg=BG)
+    root.iconbitmap(os.path.join(ART, 'icon.ico'))
+    body = font.Font(family='Segoe UI', size=10)
+    small = font.Font(family='Segoe UI', size=9)
+    bold = font.Font(family='Segoe UI', size=11, weight='bold')
+    mono = font.Font(family='Consolas', size=9)
+
+    logo = tk.PhotoImage(file=os.path.join(ART, 'logo-header.png'))
+    tk.Label(root, image=logo, bg=BG, bd=0).pack(pady=(22, 16))
+    # the logo's split hexagon as a rule under the header
+    rule = tk.Canvas(root, height=3, bg=BG, bd=0, highlightthickness=0)
+    rule.pack(fill='x')
+    rule.create_rectangle(0, 0, 316, 3, fill=ORANGE, width=0)
+    rule.create_rectangle(324, 0, 640, 3, fill=RED, width=0)
+
+    panel = tk.Frame(root, bg=BG)
+    panel.pack(fill='both', expand=True, padx=24, pady=(14, 0))
+    panel.columnconfigure(0, weight=1)
+
+    def flat_button(parent, text, command, primary=False, f=None):
+        b = tk.Button(parent, text=text, command=command, font=f or small, relief='flat', bd=0, cursor='hand2',
+                      bg=ORANGE if primary else LINE, fg='#ffffff' if primary else TEXT, disabledforeground=DIM,
+                      activebackground=ORANGE_HOT if primary else '#4a4a4a', activeforeground='#ffffff',
+                      padx=14, pady=8 if primary else 4)
+        return b
+
     fields = {}
-    rows = (('doom', 'Doom 3 (original 2004, patch 1.3.1, not BFG Edition)', STEAM_DOOM),
-            ('hl2', 'Half-Life 2 (Steam beta branch steam_legacy)', STEAM_HL2),
-            ('out', 'Install to (needs about 300 MB)', os.path.join(os.path.expanduser('~'), 'Games', 'D3inHL2')))
-    for i, (key, label, default) in enumerate(rows):
-        tk.Label(root, text=label, anchor='w').grid(row=i * 2, column=0, columnspan=2, sticky='we', padx=10, pady=(8, 0))
+    rows = (('doom', 'Doom 3', 'Original 2004 game, patch 1.3.1. Not BFG Edition.', STEAM_DOOM),
+            ('hl2', 'Half-Life 2', 'Steam beta branch steam_legacy.', STEAM_HL2),
+            ('out', 'Install to', 'Needs about 300 MB.', os.path.join(os.path.expanduser('~'), 'Games', 'Half Doom 3')))
+    for i, (key, label, hint, default) in enumerate(rows):
+        head = tk.Frame(panel, bg=BG)
+        head.grid(row=i * 2, column=0, columnspan=2, sticky='we', pady=(8 if i else 0, 2))
+        tk.Label(head, text=label, font=body, bg=BG, fg=TEXT).pack(side='left')
+        tk.Label(head, text=hint, font=small, bg=BG, fg=DIM).pack(side='left', padx=(8, 0))
         var = tk.StringVar(value=default)
         fields[key] = var
-        tk.Entry(root, textvariable=var).grid(row=i * 2 + 1, column=0, sticky='we', padx=(10, 4))
+        tk.Entry(panel, textvariable=var, font=body, relief='flat', bg=FIELD, fg=TEXT, insertbackground=TEXT,
+                 highlightthickness=1, highlightbackground=LINE, highlightcolor=ORANGE).grid(
+            row=i * 2 + 1, column=0, sticky='we', ipady=4, padx=(0, 6))
 
         def browse(v=var):
             d = filedialog.askdirectory()
             if d:
                 v.set(d.replace('/', '\\'))
-        tk.Button(root, text='Browse...', command=browse).grid(row=i * 2 + 1, column=1, padx=(0, 10))
-    root.columnconfigure(0, weight=1)
-    root.rowconfigure(7, weight=1)
-    box = scrolledtext.ScrolledText(root, height=10, state='disabled')
-    box.grid(row=7, column=0, columnspan=2, sticky='nsew', padx=10, pady=8)
+        flat_button(panel, 'Browse', browse).grid(row=i * 2 + 1, column=1, sticky='ns')
 
-    def log(text):
-        def add():
-            box.configure(state='normal')
-            box.insert('end', str(text) + '\n')
-            box.see('end')
-            box.configure(state='disabled')
-        root.after(0, add)
+    shortcut = tk.BooleanVar(value=True)
+    tk.Checkbutton(panel, text='Desktop shortcut', variable=shortcut, font=small, bg=BG, fg=TEXT, selectcolor=FIELD,
+                   activebackground=BG, activeforeground=TEXT, bd=0, highlightthickness=0).grid(
+        row=6, column=0, sticky='w', pady=(8, 0))
+
+    style = ttk.Style(root)
+    style.theme_use('clam')
+    style.configure('HD3.Horizontal.TProgressbar', background=ORANGE, troughcolor=FIELD, bordercolor=FIELD,
+                    lightcolor=ORANGE, darkcolor=ORANGE, thickness=8)
+    bar = ttk.Progressbar(panel, style='HD3.Horizontal.TProgressbar', maximum=BUILD_STEPS + 1, value=0)
+    bar.grid(row=7, column=0, columnspan=2, sticky='we', pady=(12, 4))
+    status = tk.Label(panel, text='Ready.', font=mono, bg=BG, fg=DIM, anchor='w')
+    status.grid(row=8, column=0, columnspan=2, sticky='we')
+
+    foot = tk.Frame(root, bg=BG)
+    foot.pack(fill='x', padx=24, pady=(6, 18))
+    tk.Label(foot, text='Unofficial fan project. You need to own both games.', font=small, bg=BG, fg=DIM).pack(side='left')
+
+    def say(text):
+        root.after(0, lambda: status.configure(text=str(text)[:90]))
 
     class Out:
+        steps = 0
+
         def write(self, s):
-            if s.strip():
-                log(s.rstrip())
+            line = s.strip()
+            if line.startswith('== '):
+                Out.steps += 1
+                root.after(0, lambda n=Out.steps: bar.configure(value=n))
+            if line:
+                say(line)
 
         def flush(self):
             pass
 
+    def play(out):
+        subprocess.Popen([os.path.join(out, GAME_EXE)], cwd=out)
+        root.destroy()
+
     def run():
-        button.configure(state='disabled')
         doom, hl2, out = (fields[k].get().strip() for k in ('doom', 'hl2', 'out'))
         err = check_doom(doom) or check_hl2(hl2)
         if err:
-            messagebox.showerror('D3inHL2', err)
-            button.configure(state='normal')
+            messagebox.showerror('Half Doom 3', err)
             return
         build = hl2_build(hl2)
         if build != TESTED_HL2_BUILD and not messagebox.askyesno(
-                'D3inHL2', 'Half-Life 2 build %s is not the tested one.\nIn Steam choose the beta branch steam_legacy.\n\nContinue anyway?' % build):
-            button.configure(state='normal')
+                'Half Doom 3', 'Half-Life 2 build %s is not the tested one.\nIn Steam choose the beta branch steam_legacy.\n\nContinue anyway?' % build):
             return
+        button.configure(state='disabled', text='Installing...')
+        Out.steps = 0
+
+        def done():
+            bar.configure(value=BUILD_STEPS + 1)
+            status.configure(text='Installed to ' + out)
+            button.configure(state='normal', text='Play', command=lambda: play(out))
+
+        def failed(text):
+            status.configure(text='Installation failed.')
+            button.configure(state='normal', text='Install')
+            messagebox.showerror('Half Doom 3', text)
 
         def work():
             sys.stdout = Out()
             try:
-                install(doom, hl2, out, log)
-                root.after(0, lambda: messagebox.showinfo('D3inHL2', 'Installed. Start "Play D3inHL2.bat" in\n' + out))
+                install(doom, hl2, out, say)
+                if shortcut.get():
+                    desktop_shortcut(out)
+                root.after(0, done)
             except Exception:
-                log(traceback.format_exc())
-                root.after(0, lambda: messagebox.showerror('D3inHL2', 'Installation failed, see the log.'))
-            root.after(0, lambda: button.configure(state='normal'))
+                text = traceback.format_exc()
+                root.after(0, lambda: failed(text[-900:]))
         threading.Thread(target=work, daemon=True).start()
 
-    button = tk.Button(root, text='Install', command=run, width=16)
-    button.grid(row=8, column=0, columnspan=2, pady=(0, 10))
+    button = flat_button(foot, 'Install', run, primary=True, f=bold)
+    button.pack(side='right')
     root.mainloop()
 
 
