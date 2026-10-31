@@ -52,6 +52,11 @@ private:
 	void CommonInit();
 	idWinStr bindName;
 	bool waitingOnKey;
+	// D3HL2: a row of the HL2 key list (hl2Row): click selects, see HL2Command
+	int hl2Row;
+	int hl2LastClick;
+	virtual bool ParseInternalVar(const char *name, idParser *src);
+	void HL2Command(int cmd);
 };
 
 #endif // __BINDWINDOW_H

@@ -5106,11 +5106,9 @@ void idPlayer::UpdateViewAngles( void ) {
 	}
 
 	// if dead
-	if ( health <= 0 ) {
-		if ( !gameLocal.isMultiplayer ) {
-			viewAngles.roll = 0.0f;
-			viewAngles.pitch = 0.0f;	// D3HL2: CBasePlayer::Event_Dying
-		} else if ( pm_thirdPersonDeath.GetBool() ) {
+	// D3HL2: in single player the dead can look around, from the level view Killed sets
+	if ( health <= 0 && gameLocal.isMultiplayer ) {
+		if ( pm_thirdPersonDeath.GetBool() ) {
 			viewAngles.roll = 0.0f;
 			viewAngles.pitch = 30.0f;
 		} else {
@@ -6776,6 +6774,11 @@ void idPlayer::Killed( idEntity *inflictor, idEntity *attacker, int damage, cons
 		playerView.Fade( colorBlack, 12000 );
 	}
 	hl2DeathReleased = false;
+	if ( !gameLocal.isMultiplayer ) {
+		viewAngles.pitch = 0.0f;	// D3HL2: CBasePlayer::Event_Dying
+		viewAngles.roll = 0.0f;
+		UpdateDeltaViewAngles( viewAngles );
+	}
 
 	AI_DEAD = true;
 	SetAnimState( ANIMCHANNEL_LEGS, "Legs_Death", 4 );
@@ -7608,9 +7611,9 @@ void idPlayer::GetViewPos( idVec3 &origin, idMat3 &axis ) const {
 	// if dead, fix the angle and don't add any kick
 	if ( health <= 0 ) {
 		angles.yaw = viewAngles.yaw;
-		// D3HL2: level, as CBasePlayer::Event_Dying; Doom's tilt only in multiplayer
+		// D3HL2: free look with no roll; Doom's tilt only in multiplayer
 		angles.roll = gameLocal.isMultiplayer ? 40 : 0;
-		angles.pitch = gameLocal.isMultiplayer ? -15 : 0;
+		angles.pitch = gameLocal.isMultiplayer ? -15 : viewAngles.pitch;
 		axis = angles.ToMat3();
 		origin = GetEyePosition();
 	} else {

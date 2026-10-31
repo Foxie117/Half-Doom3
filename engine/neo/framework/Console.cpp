@@ -31,7 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/async/AsyncNetwork.h"
 #include "framework/BuildVersion.h"
 #include "framework/CVarSystem.h"
-#include "framework/Session.h"
+#include "framework/Session_local.h"
 #include "framework/EditField.h"
 #include "framework/KeyInput.h"
 #include "framework/EventLoop.h"
@@ -142,10 +142,20 @@ private:
 	float				HL2Text( const fontInfoEx_t &font, const char *s, float x, float y, float px, const idVec4 &color, float maxX, int len = -1 );
 	void				HL2Rect( float x, float y, float w, float h, const idVec4 &color );
 	void				HL2Bevel( float x, float y, float w, float h, bool raised );
+	// the window can be moved and resized with the menu's cursor, as HL2's Frame (con_hl2Rect keeps it)
+	float				hl2Fx, hl2Fy, hl2Fw, hl2Fh;
+	int					hl2Drag;			// HL2DRAG_ bits
+	float				hl2GrabX, hl2GrabY;
+	bool				HL2Cursor( float &x, float &y ) const;
+	bool				HL2Press( void );
+	void				HL2Track( float screenW, float screenH );
 };
 
 // D3HL2
 static idCVar con_hl2Style( "con_hl2Style", "1", CVAR_SYSTEM | CVAR_BOOL | CVAR_ARCHIVE, "D3HL2: draw the console as Half-Life 2's console window" );
+
+static idCVar con_hl2Rect( "con_hl2Rect", "", CVAR_SYSTEM | CVAR_ARCHIVE, "D3HL2: the console window: x y width height, 1280x720 units" );
+enum { HL2DRAG_MOVE = 1, HL2DRAG_RIGHT = 2, HL2DRAG_BOTTOM = 4, HL2DRAG_LEFT = 8, HL2DRAG_TOP = 16 };
 
 static idConsoleLocal localConsole;
 idConsole	*console = &localConsole;
@@ -886,6 +896,11 @@ bool	idConsoleLocal::ProcessEvent( const sysEvent_t *event, bool forceAccept ) {
 	}
 
 	if ( event->evType == SE_KEY ) {
+		// D3HL2: clicks outside the window go to the menu under it
+		if ( event->evValue == K_MOUSE1 && con_hl2Style.GetBool() && hl2Fonts && !forceAccept ) {
+			return event->evValue2 ? HL2Press() : hl2Drag != 0;
+		}
+
 		// ignore up key events
 		if ( event->evValue2 == 0 ) {
 			return true;
@@ -1297,6 +1312,93 @@ float idConsoleLocal::HL2Text( const fontInfoEx_t &font, const char *s, float x,
 	return x;
 }
 
+bool idConsoleLocal::HL2Cursor( float &x, float &y ) const {
+	idUserInterface *gui = sessLocal.GetActiveMenu();
+	if ( !gui ) {
+		return false;
+	}
+	x = gui->CursorX() / hl2Sx;
+	y = gui->CursorY() / hl2Sy;
+	return true;
+}
+
+bool idConsoleLocal::HL2Press( void ) {
+	float mx, my;
+	if ( !HL2Cursor( mx, my ) || mx < hl2Fx || my < hl2Fy || mx > hl2Fx + hl2Fw || my > hl2Fy + hl2Fh ) {
+		return false;
+	}
+	// Submit
+	float sx = hl2Fx + hl2Fw - 81, sy = hl2Fy + hl2Fh - 32;
+	if ( mx >= sx && mx <= sx + 72 && my >= sy && my <= sy + 24 ) {
+		KeyDownEvent( K_ENTER );
+		return true;
+	}
+	const float edge = 6.0f;
+	int drag = 0;
+	if ( mx < hl2Fx + edge ) {
+		drag |= HL2DRAG_LEFT;
+	} else if ( mx > hl2Fx + hl2Fw - edge ) {
+		drag |= HL2DRAG_RIGHT;
+	}
+	if ( my < hl2Fy + edge ) {
+		drag |= HL2DRAG_TOP;
+	} else if ( my > hl2Fy + hl2Fh - edge ) {
+		drag |= HL2DRAG_BOTTOM;
+	}
+	if ( !drag && my < hl2Fy + 26 ) {
+		drag = HL2DRAG_MOVE;
+	}
+	hl2Drag = drag;
+	hl2GrabX = mx;
+	hl2GrabY = my;
+	return true;
+}
+
+void idConsoleLocal::HL2Track( float screenW, float screenH ) {
+	const float minW = 320.0f, minH = 200.0f;
+
+	if ( hl2Fw <= 0.0f && sscanf( con_hl2Rect.GetString(), "%f %f %f %f", &hl2Fx, &hl2Fy, &hl2Fw, &hl2Fh ) != 4 ) {
+		// HL2 at 1280x720: the frame spans 627..1253 x 100..620
+		hl2Fw = 626.0f;
+		hl2Fh = 520.0f;
+		hl2Fx = screenW - hl2Fw - 27.0f;
+		hl2Fy = 100.0f;
+	}
+	float mx, my;
+	if ( hl2Drag && !idKeyInput::IsDown( K_MOUSE1 ) ) {
+		hl2Drag = 0;
+		con_hl2Rect.SetString( va( "%g %g %g %g", hl2Fx, hl2Fy, hl2Fw, hl2Fh ) );
+	} else if ( hl2Drag && HL2Cursor( mx, my ) ) {
+		float dx = mx - hl2GrabX, dy = my - hl2GrabY;
+		float right = hl2Fx + hl2Fw, bottom = hl2Fy + hl2Fh;
+		hl2GrabX = mx;
+		hl2GrabY = my;
+		if ( hl2Drag & HL2DRAG_MOVE ) {
+			hl2Fx += dx;
+			hl2Fy += dy;
+		}
+		if ( hl2Drag & HL2DRAG_RIGHT ) {
+			hl2Fw += dx;
+		}
+		if ( hl2Drag & HL2DRAG_BOTTOM ) {
+			hl2Fh += dy;
+		}
+		if ( hl2Drag & HL2DRAG_LEFT ) {
+			hl2Fx = Min( hl2Fx + dx, right - minW );
+			hl2Fw = right - hl2Fx;
+		}
+		if ( hl2Drag & HL2DRAG_TOP ) {
+			hl2Fy = Min( hl2Fy + dy, bottom - minH );
+			hl2Fh = bottom - hl2Fy;
+		}
+	}
+	// the title stays on the screen
+	hl2Fw = idMath::ClampFloat( minW, screenW, hl2Fw );
+	hl2Fh = idMath::ClampFloat( minH, screenH, hl2Fh );
+	hl2Fx = idMath::ClampFloat( 80.0f - hl2Fw, screenW - 80.0f, hl2Fx );
+	hl2Fy = idMath::ClampFloat( 0.0f, screenH - 30.0f, hl2Fy );
+}
+
 void idConsoleLocal::DrawHL2Console( bool fullScreen ) {
 	float sw = renderSystem->GetScreenWidth();
 	float sh = renderSystem->GetScreenHeight();
@@ -1309,9 +1411,8 @@ void idConsoleLocal::DrawHL2Console( bool fullScreen ) {
 	if ( fullScreen ) {
 		HL2Rect( 0, 0, W, H, idVec4( 0, 0, 0, 1 ) );
 	}
-	// HL2 at 1280x720: the frame spans 627..1253 x 100..620
-	float fw = 626.0f, fh = 520.0f;
-	float fx = W - fw - 27.0f, fy = 100.0f;
+	HL2Track( W, H );
+	float fx = hl2Fx, fy = hl2Fy, fw = hl2Fw, fh = hl2Fh;
 	HL2Rect( fx, fy, fw, fh, hl2FrameBg );
 	HL2Text( hl2FontBold, "Console", fx + 14, fy + 16, 14.0f, colorWhite, fx + fw );
 
@@ -1365,6 +1466,12 @@ void idConsoleLocal::DrawHL2Console( bool fullScreen ) {
 	float sx = ex + ew + 10;
 	HL2Bevel( sx, ey, 72, eh + 2, true );
 	HL2Text( hl2FontUi, "Submit", sx + 20, ey + 16, 16.0f, colorWhite, sx + 72 );
+	// the resize grip
+	for ( int i = 0; i < 3; i++ ) {
+		for ( int j = 0; j <= i; j++ ) {
+			HL2Rect( fx + fw - 5 - ( i - j ) * 3, fy + fh - 5 - j * 3, 2, 2, hl2Bright );
+		}
+	}
 	renderSystem->SetColor( colorWhite );
 	vislines = idMath::FtoiFast( SCREEN_HEIGHT * displayFrac );
 }

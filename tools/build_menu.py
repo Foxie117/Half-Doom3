@@ -162,17 +162,16 @@ def text(name, x, y, w, h, s, px=18, bold=False, color=OFF, align=0, props=()):
 PX = '"gui::hl2_px"'
 
 
-def bevel(name, w, h, raised=True):
+def bevel(name, w, h, raised=True, top=True, bottom=True):
     """1 px edges inside a w x h window: Border.Bright top / left, Border.Dark bottom / right (sunken: swapped)"""
     a, b = (BRIGHT, DARK) if raised else (DARK, BRIGHT)
     # one screen pixel at any resolution (gui::hl2_px, the engine sets it): a fixed 720p size fell between the
     # pixels at low resolutions and the lines broke up
-    return '\n'.join([
-        W(name + 'T', 'rect\t\t0, 0, %s, %s' % (u(w), PX), 'backcolor\t' + a, 'noevents\t1'),
-        W(name + 'L', 'rect\t\t0, 0, %s, %s' % (PX, u(h)), 'backcolor\t' + a, 'noevents\t1'),
-        W(name + 'B', 'rect\t\t0, %s - %s, %s, %s' % (u(h), PX, u(w), PX), 'backcolor\t' + b, 'noevents\t1'),
-        W(name + 'R', 'rect\t\t%s - %s, 0, %s, %s' % (u(w), PX, PX, u(h)), 'backcolor\t' + b, 'noevents\t1'),
-    ])
+    return '\n'.join(
+        ([W(name + 'T', 'rect\t\t0, 0, %s, %s' % (u(w), PX), 'backcolor\t' + a, 'noevents\t1')] if top else []) +
+        [W(name + 'L', 'rect\t\t0, 0, %s, %s' % (PX, u(h)), 'backcolor\t' + a, 'noevents\t1')] +
+        ([W(name + 'B', 'rect\t\t0, %s - %s, %s, %s' % (u(h), PX, u(w), PX), 'backcolor\t' + b, 'noevents\t1')] if bottom else []) +
+        [W(name + 'R', 'rect\t\t%s - %s, 0, %s, %s' % (u(w), PX, PX, u(h)), 'backcolor\t' + b, 'noevents\t1')])
 
 
 def button(name, x, y, w, h, label, actions, visible=None, px=17):
@@ -502,12 +501,19 @@ def options_dialog():
         kids.append(W('OptTab%s' % name, rect(x, 27, tw, 24), 'text\t\t"%s"' % name, 'font\t\t"%s"' % FONT,
                       'textscale\t%s' % ts(17), 'textalignx\t%s' % u(5), 'textaligny\t%s' % u(3),
                       'forecolor\t%s' % ', '.join(['0.871 + 0.129 * ' + sel] * 3 + ['1']),
-                      'backcolor\t1, 1, 1, 0.1 * %s' % sel,
+                      'backcolor\t0, 0, 0, 0.15 * (1 - %s)' % sel,
                       ev('onAction', click(), 'set "gui::opt_tab" "%d" ;' % i),
-                      kids=[bevel('OptTab%sBev' % name, tw, 24)]))
+                      kids=[bevel('OptTab%sBev' % name, tw, 24, bottom=False)]))
         x += tw
+    # the page's top edge runs under every tab but the open one, so the open tab joins the page (PropertySheet)
+    edge, ex = [], 0
+    for i, (name, tw) in enumerate(TABS):
+        edge.append(W('OptEdge%s' % name, 'rect\t\t%s, 0, %s, %s' % (u(ex), u(tw), PX), 'backcolor\t' + BRIGHT,
+                      'visible\t("gui::opt_tab" != %d)' % i, 'noevents\t1'))
+        ex += tw
+    edge.append(W('OptEdgeRest', 'rect\t\t%s, 0, %s, %s' % (u(ex), u(495 - ex), PX), 'backcolor\t' + BRIGHT, 'noevents\t1'))
     kids.append(W('OptPage', rect(8, 51, 495, 313), ev('onAction', DIRTY),
-                  kids=[bevel('OptPageBev', 495, 313)] + options_pages()))
+                  kids=[bevel('OptPageBev', 495, 313, top=False)] + edge + options_pages()))
     apply_ = ['set "cmd" "cvarGroup write hl2opt" ;'] + [
         'if ("gui::opt_skill" == %d) { set "gui::skill" "%d" ; set "cmd" "exec \\"g_skill %d\\"" ; }' % (v, v, v)
         for v in range(4)] + [
@@ -542,8 +548,8 @@ def options_pages():
               'opt_skill', 3)]))
     pages.append(W('PageDifficulty', rect(0, 0, 495, 313), 'visible\t("gui::opt_tab" == 0)', kids=kids))
 
-    # Keyboard (OptionsSubKeyboard): the bindings as a list with section headers; Doom's bindDef takes the
-    # next key after a click (Backspace clears, Esc keeps)
+    # Keyboard (OptionsSubKeyboard, VControlsListPanel): a click selects a row; a double click, Enter or Set Key
+    # takes the next key (Esc cancels), Clear Key or Backspace clears; each action has one key (engine BindWindow)
     rows = []
     for section, binds in BINDS:
         rows.append(('header', section))
@@ -562,10 +568,11 @@ def options_pages():
         else:
             label, bind = row[1]
             clip.append(W('KBRow%d' % i, 'rect\t\t%s, %s, %s, %s' % (u(4), y, u(440), u(ROW)), 'visible\t' + vis,
+                          'backcolor\t1, 0.608, 0, 0.3 * ("gui::kb_sel" == %d)' % i,
                           kids=[text('KBRow%dName' % i, 6, 3, 280, 14, label, px=17),
-                                W('KBRow%dKey' % i, rect(290, 0, 150, ROW), 'bind\t\t"%s"' % bind,
-                                  'font\t\t"%s"' % FONT, 'textscale\t%s' % ts(17), 'textaligny\t%s' % u(3),
-                                  'forecolor\t' + OFF, 'hovercolor\t1, 0.608, 0, 1', kind='bindDef')]))
+                                W('KBRow%dKey' % i, rect(0, 0, 440, ROW), 'bind\t\t"%s"' % bind, 'hl2Row\t\t%d' % i,
+                                  'font\t\t"%s"' % FONT, 'textscale\t%s' % ts(17), 'textalignx\t%s' % u(290),
+                                  'textaligny\t%s' % u(3), 'forecolor\t' + OFF, 'hovercolor\t' + OFF, kind='bindDef')]))
     kids.append(W('KBClip', rect(11, 12, 450, ROWS_SHOWN * ROW), kids=clip))
     max_scroll = len(rows) - ROWS_SHOWN
     global KB_MAX_SCROLL
@@ -586,7 +593,8 @@ def options_pages():
     kids.append(W('KBDown', rect(bar_x, bar_bottom - 18, 17, 18), ev('onAction', click(), *down),
                   kids=[icon('KBDownArrow', 3, 4, 11, 11, 'down'), bevel('KBDownBev', 17, 18)]))
     kids.append(button('KBDefaults', 9, 260, 130, 24, 'Use Defaults', ['set "cmd" "resetdefaults" ;']))
-    kids.append(text('KBHint', 150, 264, 340, 16, 'Click a key to change it; Backspace clears it.', px=15, color=DULL))
+    kids.append(button('KBSet', 314, 260, 84, 24, 'Set Key', ['set "gui::kb_cmd" "1" ;']))
+    kids.append(button('KBClear', 402, 260, 84, 24, 'Clear Key', ['set "gui::kb_cmd" "2" ;']))
     pages.append(W('PageKeyboard', rect(0, 0, 495, 313), 'visible\t("gui::opt_tab" == 1)', kids=kids))
 
     # Mouse (OptionsSubMouse)

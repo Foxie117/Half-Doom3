@@ -38,6 +38,27 @@ If you have questions concerning this license or the applicable additional terms
 void idBindWindow::CommonInit() {
 	bindName = "";
 	waitingOnKey = false;
+	hl2Row = -1;
+	hl2LastClick = 0;
+}
+
+bool idBindWindow::ParseInternalVar(const char *_name, idParser *src) {
+	if (idStr::Icmp(_name, "hl2Row") == 0) {
+		hl2Row = src->ParseInt();
+		return true;
+	}
+	return idWindow::ParseInternalVar(_name, src);
+}
+
+// D3HL2: 1 = take the next key, 2 = clear
+void idBindWindow::HL2Command(int cmd) {
+	if (cmd == 1) {
+		waitingOnKey = true;
+		gui->SetBindHandler(this);
+	} else if (cmd == 2) {
+		idKeyInput::UnbindBinding(bindName.GetName());
+		gui->SetKeyBindingNames();
+	}
 }
 
 idBindWindow::idBindWindow(idDeviceContext *d, idUserInterfaceLocal *g) : idWindow(d, g) {
@@ -67,12 +88,36 @@ const char *idBindWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 
 	if (waitingOnKey) {
 		waitingOnKey = false;
+		if (hl2Row >= 0) {
+			// D3HL2: as HL2, Esc cancels and an action has one key
+			if (key == K_ESCAPE) {
+				return "";
+			}
+			idKeyInput::UnbindBinding(bindName.GetName());
+			idStr::snPrintf( ret, sizeof( ret ), "bind %i \"%s\"", key, bindName.GetName());
+			return ret;
+		}
 		if (key == K_ESCAPE) {
 			idStr::snPrintf( ret, sizeof( ret ), "clearbind \"%s\"", bindName.GetName());
 		} else {
 			idStr::snPrintf( ret, sizeof( ret ), "bind %i \"%s\"", key, bindName.GetName());
 		}
 		return ret;
+	} else if (hl2Row >= 0) {
+		bool selected = gui->State().GetInt("kb_sel", "-1") == hl2Row;
+		if (key == K_MOUSE1) {
+			int now = Sys_Milliseconds();
+			gui->GetStateDict()->SetInt("kb_sel", hl2Row);
+			if (selected && now - hl2LastClick < 400) {
+				HL2Command(1);
+				now = 0;
+			}
+			hl2LastClick = now;
+		} else if (selected && (key == K_ENTER || key == K_KP_ENTER)) {
+			HL2Command(1);
+		} else if (selected && (key == K_BACKSPACE || key == K_DEL)) {
+			HL2Command(2);
+		}
 	} else {
 		if (key == K_MOUSE1) {
 			waitingOnKey = true;
@@ -104,11 +149,24 @@ void idBindWindow::PostParse() {
 void idBindWindow::Draw(int time, float x, float y) {
 	idVec4 color = foreColor;
 
+	// D3HL2: the Set Key / Clear Key buttons of the HL2 key list
+	if ( hl2Row >= 0 ) {
+		int cmd = gui->State().GetInt( "kb_cmd" );
+		if ( cmd && gui->State().GetInt( "kb_sel", "-1" ) == hl2Row ) {
+			gui->GetStateDict()->SetInt( "kb_cmd", 0 );
+			HL2Command( cmd );
+		}
+	}
+
 	idStr str;
 	if ( waitingOnKey ) {
 		str = common->GetLanguageDict()->GetString( "#str_07000" );
 	} else if ( bindName.Length() ) {
 		str = bindName.c_str();
+		if ( hl2Row >= 0 ) {
+			str.ToUpper();		// HL2 shows W, not w
+			str.Replace( " OR ", ", " );
+		}
 	} else {
 		str = common->GetLanguageDict()->GetString( "#str_07001" );
 	}
