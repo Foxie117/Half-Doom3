@@ -32,7 +32,8 @@ Windows 10 or 11, 64-bit, and about 300 MB of disk space.
 4. Press **Play**, or start `HalfDoom3.exe` in that folder or the desktop shortcut.
 
 Both games are only read. The install folder links to Doom 3's `base` folder, so keep Doom 3 where it is.
-To uninstall, delete the install folder.
+Saves, settings and logs are in the `userdata` folder inside the install folder, so install somewhere you can write to,
+not `Program Files`. To uninstall, delete the install folder; this removes your saves too.
 
 Windows SmartScreen may warn about the installer because it is not signed.
 

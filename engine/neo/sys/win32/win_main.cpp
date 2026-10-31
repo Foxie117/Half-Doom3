@@ -386,7 +386,8 @@ static int WPath2A(char *dst, size_t size, const WCHAR *src) {
 
 /*
 ==============
-Returns "My Documents"/My Games/dhewm3 directory (or equivalent - "CSIDL_PERSONAL").
+D3HL2: returns <folder of the exe>/userdata: saves, settings and logs stay with the game. Not the folder itself:
+its base is a link to Doom 3's own folder, which the game must not write into.
 To be used with Sys_GetPath(PATH_SAVE), so savegames, screenshots etc will be
 saved to the users files instead of systemwide.
 
@@ -401,14 +402,22 @@ extern "C" { // DG: I need this in SDL_win32_main.c
 		int len;
 		WCHAR profile[MAX_OSPATH];
 
-		/* Get the path to "My Documents" directory */
-		SHGetFolderPathW(NULL, CSIDL_PERSONAL, NULL, 0, profile);
+		GetModuleFileNameW(NULL, profile, MAX_OSPATH);
 
 		len = WPath2A(dst, size, profile);
 		if (len == 0)
 			return 0;
 
-		idStr::Append(dst, size, "/My Games/dhewm3");
+		/* redirect_output() looks for the last '/' */
+		for (char *c = dst; *c; c++) {
+			if (*c == '\\')
+				*c = '/';
+		}
+		char *lastslash = strrchr(dst, '/');
+		if (lastslash != NULL)
+			*lastslash = '\0';
+
+		idStr::Append(dst, size, "/userdata");
 
 		return len;
 	}
@@ -1201,7 +1210,7 @@ static void redirect_output(void)
 	char path[MAX_PATH];
 	struct _stat st;
 
-	/* DG: use "My Documents/My Games/dhewm3" to write stdout.txt and stderr.txt
+	/* DG: use the home dir (D3HL2: userdata next to the exe) to write stdout.txt and stderr.txt
 	*     instead of the binary, which might not be writable */
 	Win_GetHomeDir(path, sizeof(path));
 
