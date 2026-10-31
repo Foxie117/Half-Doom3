@@ -1,0 +1,22 @@
+// Half-Life 2 sounds from scripts/*sounds*.txt, built by tools/port_sounds.py
+
+hl2_wallhealth_start {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/items/medshot4.wav
+}
+
+hl2_wallhealth_loopingcontinuecharge {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/items/medcharge4.wav
+}
+
+hl2_wallhealth_deny {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/items/medshotno1.wav
+}

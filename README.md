@@ -1,0 +1,73 @@
+# D3inHL2
+
+Doom 3 played with Half-Life 2's weapons, HUD, suit, menus and game feel. An unofficial fan project.
+
+No file of either game is in this repository or in the installer. The installer reads your own copies of both
+games and builds the mod on your computer.
+
+> **This is giga vibe-code.** Nearly everything here was written by an AI (Claude) under the direction of one person.
+> There is no guarantee of quality, no support, and it may never be developed further. Expect bugs. Back up your saves.
+
+## What you need
+
+| Game | Exact version |
+|---|---|
+| **Doom 3** | The original 2004 game, patch **1.3.1** (`base\pak000.pk4` to `pak008.pk4`). **DOOM 3: BFG Edition and DOOM 3 (2019) do not work.** |
+| **Half-Life 2** | Steam, beta branch **`steam_legacy`**, build **8491853**. The current Steam version (20th Anniversary Update) is not supported. |
+
+To switch Half-Life 2 to the right branch: Steam, Half-Life 2, Properties, Betas, choose `steam_legacy`, then let it update.
+
+Windows 10 or 11, 64-bit, and about 300 MB of disk space.
+
+## Install
+
+1. Download `D3inHL2-Setup.exe` from Releases.
+2. Run it and check the Doom 3 and Half-Life 2 folders.
+3. Choose an install folder and press **Install**. It takes about a minute.
+4. Start `Play D3inHL2.bat` in that folder.
+
+Both games are only read. The install folder links to Doom 3's `base` folder, so keep Doom 3 where it is.
+To uninstall, delete the install folder.
+
+Windows SmartScreen may warn about the installer because it is not signed.
+
+## Status
+
+Playable, not finished. See [Issues](../../issues) for what is missing or wrong.
+
+- All HL2 weapons with their alternate fire, including the gravity gun, on HL2's models, sounds and numbers
+- HL2 HUD, weapon selector, crosshair, damage indicators, pickup history, console, main and pause menus
+- HEV suit: aux power, sprint, flashlight, voice; HL2-style death and quick reload
+- Doom 3's pickups in the world keep their look but give HL2 items; health stations stay Doom's
+
+Doom's monsters, levels and story are unchanged, and weapon balance against them is not tuned.
+
+## Build from source
+
+Needs Visual Studio 2019, CMake, the [dhewm3 Windows libraries](https://github.com/dhewm/dhewm3-libs) and Python with
+`pyinstaller`, `numpy`, `pillow` and `imageio-ffmpeg`.
+
+```powershell
+installer\build_setup.ps1 -Libs <dhewm3-libs>\x86_64-w64-mingw32
+```
+
+The result is `dist\D3inHL2-Setup.exe`.
+
+| Folder | Contents |
+|---|---|
+| `engine/` | Fork of [dhewm3](https://github.com/dhewm/dhewm3) 1.5.5 |
+| `mod/` | Game code, based on the Doom 3 GPL source |
+| `tools/` | Python converters that build the mod from your game files |
+| `data/` | Scripts and definitions written for the mod |
+| `installer/` | Setup program |
+
+## Licence and credits
+
+The code is under the **GNU GPL v3 with id Software's additional terms**: see [LICENSE](LICENSE) and
+[engine/README.md](engine/README.md).
+
+Doom 3 is a trademark of id Software / ZeniMax. Half-Life 2 is a trademark of Valve. This project is not affiliated with or
+endorsed by id Software, ZeniMax, Bethesda or Valve. You must own both games.
+
+Thanks to the [dhewm3](https://github.com/dhewm/dhewm3) developers. The installer includes [FFmpeg](https://ffmpeg.org)
+(GPL), SDL2, OpenAL Soft and libcurl.

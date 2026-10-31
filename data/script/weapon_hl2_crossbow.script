@@ -1,0 +1,73 @@
+/***********************************************************************
+
+weapon_hl2_crossbow.script: Half-Life 2 crossbow, after CWeaponCrossbow (server/hl2/weapon_crossbow.cpp)
+
+weapon_hl2_gun does the shot (one bolt from def_projectile, "fire_rate" 0.75) and the reload of the
+one-bolt clip once the fire anim is over (m_bMustReload + HasWeaponIdleTimeElapsed). Here:
+- attack2 toggles the zoom on the press (CheckZoomToggle / ToggleZoom: fov 20 in 0.1 s, back in 0.2 s)
+- putting the crossbow away zooms out (Holster)
+- the idle anim is idle_empty without a bolt
+- the loaded bolt glows (BOLT_SKIN_GLOW, skins/hl2/crossbow_bolt_glow): the reload anim turns it on where HL2's
+  EVENT_WEAPON_THROW does (DoLoadEffect), the fire anim off (CHARGER_STATE_DISCHARGE), both by frame commands
+  (object_call); raising the crossbow shows it as loaded or not (Deploy)
+
+***********************************************************************/
+
+object weapon_hl2_crossbow : weapon_hl2_gun {
+	boolean		zoomed;
+
+	void		AltFire();
+	void		Lower();
+	void		UpdateSkin();
+	void		BoltGlow();
+	void		BoltDischarge();
+};
+
+void weapon_hl2_crossbow::UpdateSkin() {
+	if ( ammoInClip() > 0 ) {
+		BoltGlow();
+	} else {
+		BoltDischarge();
+	}
+}
+
+void weapon_hl2_crossbow::BoltGlow() {
+	setSkin( "skins/hl2/crossbow_bolt_glow" );
+}
+
+void weapon_hl2_crossbow::BoltDischarge() {
+	setSkin( "" );
+}
+
+void weapon_hl2_crossbow::AltFire() {
+	if ( zoomed ) {
+		hl2Zoom( 0, 0.2 );
+		zoomed = false;
+	} else {
+		hl2Zoom( 20, 0.1 );
+		zoomed = true;
+	}
+	if ( zoomed ) {
+		Log( "zoom in" );
+	} else {
+		Log( "zoom out" );
+	}
+	// toggle once per press
+	while( WEAPON_ATTACK2 ) {
+		waitFrame();
+	}
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_crossbow::Lower() {
+	if ( zoomed ) {
+		hl2Zoom( 0, 0.2 );
+		zoomed = false;
+	}
+	weaponLowering();
+	playAnim( ANIMCHANNEL_ALL, "putaway" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponHolstered();
+	waitUntil( WEAPON_RAISEWEAPON );
+	weaponState( "Raise", 0 );
+}

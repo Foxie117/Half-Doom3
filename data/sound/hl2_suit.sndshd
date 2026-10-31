@@ -1,0 +1,45 @@
+// Half-Life 2 sounds from scripts/*sounds*.txt, built by tools/port_sounds.py
+
+hl2_hl2player_sprintstart {
+	minDistance	10
+	maxDistance	30
+	volume		-0.9
+	sound/hl2/player/suit_sprint.wav
+}
+
+hl2_hl2player_sprintnopower {
+	minDistance	10
+	maxDistance	30
+	volume		-1.9
+	sound/hl2/player/suit_denydevice.wav
+}
+
+hl2_hl2player_flashlighton {
+	minDistance	10
+	maxDistance	30
+	volume		-1.9
+	sound/hl2/items/flashlight1.wav
+}
+
+hl2_hl2player_flashlightoff {
+	minDistance	10
+	maxDistance	30
+	volume		-1.9
+	sound/hl2/items/flashlight1.wav
+}
+
+hl2_player_drownstart {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/player/pl_drown1.wav
+}
+
+hl2_player_drowncontinue {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/player/pl_drown1.wav
+	sound/hl2/player/pl_drown2.wav
+	sound/hl2/player/pl_drown3.wav
+}

@@ -1,0 +1,154 @@
+/***********************************************************************
+
+weapon_hl2_physcannon.script: Half-Life 2 gravity gun, after CWeaponPhysCannon
+(server/hl2/weapon_physcannon.cpp); the physics is in modsrc D3HL2_GravityGun.cpp
+
+- attack: throw the held object, or punt what is in front (Launch sound, punt anim), or dry fire
+  (DryFire sound, fire anim); 0.5 s before the next
+- attack2 held: pull objects from up to 1000 units, pick up within 250 (Pickup sound, hold loop, hold_idle);
+  attack2 pressed again: drop (Drop sound); too heavy: TooHeavy once per press
+
+***********************************************************************/
+
+object weapon_hl2_physcannon : weapon_base {
+	float		nextAttack;
+
+	void		init();
+
+	void		Lower();
+	void		Raise();
+	void		Idle();
+	void		Primary();
+	void		Secondary();
+	void		ExitCinematic();
+	void		Log( string msg );
+	void		HoldAnim();
+};
+
+void weapon_hl2_physcannon::init() {
+	nextAttack = 0;
+	weaponState( "Raise", 0 );
+}
+
+void weapon_hl2_physcannon::Log( string msg ) {
+}
+
+void weapon_hl2_physcannon::HoldAnim() {
+	if ( hl2PhysHolding() ) {
+		playCycle( ANIMCHANNEL_ALL, "hold" );
+		startSound( "snd_hold", SND_CHANNEL_BODY, false );
+	} else {
+		playCycle( ANIMCHANNEL_ALL, "idle" );
+		stopSound( SND_CHANNEL_BODY, false );
+	}
+}
+
+void weapon_hl2_physcannon::Raise() {
+	weaponRising();
+	playAnim( ANIMCHANNEL_ALL, "raise" );
+	Log( "raise" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_physcannon::Lower() {
+	if ( hl2PhysHolding() ) {
+		hl2PhysDrop();
+		startSound( "snd_drop", SND_CHANNEL_ITEM, false );
+	}
+	stopSound( SND_CHANNEL_BODY, false );
+	weaponLowering();
+	playAnim( ANIMCHANNEL_ALL, "putaway" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponHolstered();
+	waitUntil( WEAPON_RAISEWEAPON );
+	weaponState( "Raise", 0 );
+}
+
+void weapon_hl2_physcannon::Idle() {
+	float holding;
+
+	weaponReady();
+	HoldAnim();
+	holding = hl2PhysHolding();
+	while( 1 ) {
+		if ( WEAPON_LOWERWEAPON ) {
+			weaponState( "Lower", 4 );
+		}
+		// the controller drops objects that get stuck
+		if ( holding != hl2PhysHolding() ) {
+			holding = hl2PhysHolding();
+			if ( !holding ) {
+				startSound( "snd_drop", SND_CHANNEL_ITEM, false );
+			}
+			HoldAnim();
+		}
+		if ( WEAPON_ATTACK && nextAttack <= sys.getTime() ) {
+			weaponState( "Primary", 0 );
+		}
+		if ( WEAPON_ATTACK2 && nextAttack <= sys.getTime() ) {
+			weaponState( "Secondary", 0 );
+		}
+		waitFrame();
+	}
+}
+
+void weapon_hl2_physcannon::Primary() {
+	float result;
+
+	nextAttack = sys.getTime() + 0.5;
+	result = hl2PhysPrimary();
+	if ( result == 0 ) {
+		playAnim( ANIMCHANNEL_ALL, "dryfire" );
+		startSound( "snd_dryfire", SND_CHANNEL_WEAPON, false );
+		Log( "dryfire" );
+	} else {
+		playAnim( ANIMCHANNEL_ALL, "punt" );
+		startSound( "snd_launch", SND_CHANNEL_WEAPON, false );
+		if ( result == 2 ) {
+			stopSound( SND_CHANNEL_BODY, false );
+			Log( "launch" );
+		} else {
+			Log( "punt" );
+		}
+	}
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) || sys.getTime() >= nextAttack );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_physcannon::Secondary() {
+	float result;
+	boolean warned;
+
+	warned = false;
+	while( WEAPON_ATTACK2 ) {
+		result = hl2PhysSecondary();
+		if ( result == 2 ) {
+			startSound( "snd_pickup", SND_CHANNEL_ITEM, false );
+			Log( "pickup" );
+			break;
+		}
+		if ( result == 3 ) {
+			startSound( "snd_drop", SND_CHANNEL_ITEM, false );
+			Log( "drop" );
+			break;
+		}
+		if ( result == 4 && !warned ) {
+			startSound( "snd_tooheavy", SND_CHANNEL_ITEM, false );
+			Log( "too heavy" );
+			warned = true;
+		}
+		waitFrame();
+	}
+	nextAttack = sys.getTime() + 0.5;
+	HoldAnim();
+	// one pickup or drop per press
+	while( WEAPON_ATTACK2 ) {
+		waitFrame();
+	}
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_physcannon::ExitCinematic() {
+	weaponState( "Idle", 0 );
+}

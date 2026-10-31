@@ -1,0 +1,15 @@
+/***********************************************************************
+
+	hl2_player.def: D3HL2 player damage of the HL2 suit (modsrc D3HL2_Suit.cpp)
+
+***********************************************************************/
+
+// CBasePlayer::WaterMove: DROWNING_DAMAGE 10 a second (scaled by the code), armor does not help (HL2 skips it
+// for DMG_DROWN); no_air: Doom's gasp sound and the drowning damage indicator
+entityDef damage_hl2_drown {
+	"damage"			"1"
+	"noArmor"			"1"
+	"no_air"			"1"
+	"knockback"			"0"
+	"kick_time"			"0"
+}

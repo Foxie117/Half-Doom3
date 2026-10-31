@@ -1,0 +1,36 @@
+// Half-Life 2 sounds from scripts/*sounds*.txt, built by tools/port_sounds.py
+
+hl2_player_weaponselectionmoveslot {
+	minDistance	10
+	maxDistance	30
+	volume		-9.9
+	sound/hl2/common/wpn_moveselect.wav
+}
+
+hl2_player_weaponselected {
+	minDistance	10
+	maxDistance	30
+	volume		-9.9
+	sound/hl2/common/wpn_select.wav
+}
+
+hl2_player_denyweaponselection {
+	minDistance	10
+	maxDistance	30
+	volume		-9.9
+	sound/hl2/common/wpn_denyselect.wav
+}
+
+hl2_player_weaponselectionclose {
+	minDistance	10
+	maxDistance	30
+	volume		-9.9
+	sound/hl2/common/wpn_hudoff.wav
+}
+
+hl2_hl2player_pickupweapon {
+	minDistance	10
+	maxDistance	30
+	volume		-1.9
+	sound/hl2/items/ammo_pickup.wav
+}

@@ -1,0 +1,44 @@
+// Half-Life 2 HUD sounds, from HL2's scripts/game_sounds_ui.txt (HUDQuickInfo.LowHealth / LowAmmo, volume 0.8)
+
+hl2_quickinfo_warning {
+	global
+	volume		-1.9		// 0.8
+	sound/hl2/common/warning.wav
+}
+
+// D3HL2: Grenade.Blip as grenade_frag.cpp times it over the 3 s fuse (1 s, then 0.3 s in the last 1.5 s),
+// baked into one sound that the frag projectile plays from launch (snd_fly)
+hl2_grenade_blips_fuse3 {
+	minDistance	5
+	maxDistance	25
+	volume		-0.4
+	sound/hl2/weapons/grenade/tick_fuse3.wav
+}
+
+// D3HL2: Missile.Ignite is the RPG missile's flight sound (CMissile stops it in Explode): looped, played as
+// the projectile's snd_fly
+hl2_missile_flight {
+	minDistance	10
+	maxDistance	60
+	volume		0
+	looping
+	sound/hl2/weapons/rpg/rocket1.wav
+}
+
+// D3HL2: Weapon_PhysCannon.HoldSound looped while the gravity gun holds something
+hl2_physcannon_hold_loop {
+	minDistance	5
+	maxDistance	20
+	volume		0.0
+	looping
+	sound/hl2/weapons/physcannon/hold_loop.wav
+}
+
+// D3HL2: WallHealth.LoopingContinueCharge, looped while a health station charges (idPlayer::UpdateHL2Charger)
+hl2_wallhealth_charge_loop {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	looping
+	sound/hl2/items/medcharge4.wav
+}

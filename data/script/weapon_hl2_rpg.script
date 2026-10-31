@@ -1,0 +1,170 @@
+/***********************************************************************
+
+weapon_hl2_rpg.script: Half-Life 2 RPG, after CWeaponRPG (server/hl2/weapon_rpg.cpp)
+
+- attack fires one missile (idHL2Missile, def_projectile) unless one is still flying (m_hMissile); 0.5 s
+  before the next try; the reload anim plays once the missile is gone and rockets are left
+- attack2 toggles the laser on the press (Weapon_RPG.LaserOn / LaserOff); the laser starts on, is hidden
+  while the RPG is away and comes back with it (m_bGuiding)
+- no clip: rockets come straight from the inventory
+
+***********************************************************************/
+
+object weapon_hl2_rpg : weapon_base {
+	boolean		guiding;
+	float		nextAttack;
+
+	void		init();
+
+	void		Lower();
+	void		Raise();
+	void		Idle();
+	void		Lowered();
+	void		Fire();
+	void		ToggleLaser();
+	void		ExitCinematic();
+	void		Log( string msg );
+};
+
+void weapon_hl2_rpg::init() {
+	guiding = true;
+	nextAttack = 0;
+	weaponState( "Raise", 0 );
+}
+
+void weapon_hl2_rpg::Log( string msg ) {
+}
+
+void weapon_hl2_rpg::Raise() {
+	weaponRising();
+	playAnim( ANIMCHANNEL_ALL, "raise" );
+	Log( "raise" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	if ( guiding ) {
+		hl2Laser( 1 );
+	}
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_rpg::Lower() {
+	hl2Laser( 0 );
+	weaponLowering();
+	playAnim( ANIMCHANNEL_ALL, "putaway" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponHolstered();
+	waitUntil( WEAPON_RAISEWEAPON );
+	weaponState( "Raise", 0 );
+}
+
+void weapon_hl2_rpg::ToggleLaser() {
+	guiding = !guiding;
+	if ( guiding ) {
+		hl2Laser( 1 );
+		startSound( "snd_laser_on", SND_CHANNEL_ITEM, false );
+		Log( "laser on" );
+	} else {
+		hl2Laser( 0 );
+		startSound( "snd_laser_off", SND_CHANNEL_ITEM, false );
+		Log( "laser off" );
+	}
+	while( WEAPON_ATTACK2 ) {
+		waitFrame();
+	}
+}
+
+void weapon_hl2_rpg::Idle() {
+	boolean idling;
+
+	if ( ammoAvailable() <= 0 ) {
+		weaponOutOfAmmo();
+	} else {
+		weaponReady();
+	}
+	idling = false;
+	while( 1 ) {
+		if ( !idling && animDone( ANIMCHANNEL_ALL, 0 ) ) {
+			playCycle( ANIMCHANNEL_ALL, "idle" );
+			idling = true;
+		}
+		if ( WEAPON_LOWERWEAPON ) {
+			weaponState( "Lower", 4 );
+		}
+		if ( hl2Lowered() ) {
+			weaponState( "Lowered", 0 );
+		}
+		if ( WEAPON_ATTACK2 ) {
+			ToggleLaser();
+		}
+		if ( WEAPON_ATTACK && nextAttack <= sys.getTime() && !hl2MissileAlive() ) {
+			if ( ammoAvailable() > 0 ) {
+				weaponState( "Fire", 0 );
+			}
+			startSound( "snd_empty", SND_CHANNEL_ITEM, false );
+			nextAttack = sys.getTime() + 0.5;
+		}
+		waitFrame();
+	}
+}
+
+void weapon_hl2_rpg::Fire() {
+	nextAttack = sys.getTime() + 0.5;
+	startSound( "snd_fire", SND_CHANNEL_WEAPON, false );
+	launchHL2Projectile( getKey( "def_projectile" ), 0, 0 );
+	useAmmo( 1 );
+	playAnim( ANIMCHANNEL_ALL, "fire" );
+	Log( "fire" );
+
+	// the missile is in the air: no reload until it is gone
+	waitFrame();
+	while( hl2MissileAlive() || !animDone( ANIMCHANNEL_ALL, 0 ) ) {
+		if ( WEAPON_LOWERWEAPON ) {
+			weaponState( "Lower", 4 );
+		}
+		if ( WEAPON_ATTACK2 ) {
+			ToggleLaser();
+		}
+		waitFrame();
+	}
+	Log( "missile gone" );
+	if ( ammoAvailable() > 0 ) {
+		weaponReloading();
+		playAnim( ANIMCHANNEL_ALL, "reload" );
+		Log( "reload" );
+		while( !animDone( ANIMCHANNEL_ALL, 0 ) ) {
+			if ( WEAPON_LOWERWEAPON ) {
+				weaponState( "Lower", 4 );
+			}
+			if ( WEAPON_ATTACK2 ) {
+				ToggleLaser();
+			}
+			waitFrame();
+		}
+	}
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_rpg::ExitCinematic() {
+	weaponState( "Idle", 0 );
+}
+
+// CBaseHLCombatWeapon::Lower / Ready: looking at a GUI or talking (Doom's LowerWeapon) tilts the weapon down
+// with its lowered anims instead of dropping it out of view; no firing until it comes back up
+void weapon_hl2_rpg::Lowered() {
+	boolean cycling;
+
+	cycling = false;
+	playAnim( ANIMCHANNEL_ALL, "lower" );
+	while( hl2Lowered() && !WEAPON_LOWERWEAPON ) {
+		if ( !cycling && animDone( ANIMCHANNEL_ALL, 0 ) ) {
+			playCycle( ANIMCHANNEL_ALL, "lowered" );
+			cycling = true;
+		}
+		waitFrame();
+	}
+	if ( WEAPON_LOWERWEAPON ) {
+		weaponState( "Lower", 4 );
+	}
+	playAnim( ANIMCHANNEL_ALL, "unlower" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponState( "Idle", 0 );
+}

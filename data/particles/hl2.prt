@@ -1,0 +1,142 @@
+/*
+	D3HL2: Half-Life 2 projectile effects as Doom 3 particles (materials in materials/hl2_sprites.mtr,
+	built by tools/build_sprites.py). Particles face the view, as HL2 draws these halos and trails.
+*/
+
+// AR2 energy ball (c_prop_combine_ball.cpp): animated body, half size m_flRadius 10, under a flickering
+// combinemuzzle1 halo of 1.5..2.5 x the radius. Used as the projectile model.
+particle hl2_combineball {
+	{
+		count				1
+		material			hl2/combineball_body_p
+		time				0.100
+		cycles				0.000
+		bunching			0.000
+		distribution		rect 0.000 0.000 0.000
+		direction			cone 0.000
+		orientation			view
+		speed				"0.000"
+		size				"20.000"
+		aspect				"1.000"
+		fadeIn				0.000
+		fadeOut				0.000
+		color				1.000 1.000 1.000 1.000
+		fadeColor			1.000 1.000 1.000 1.000
+		offset				0.000 0.000 0.000
+		gravity				0.000
+	}
+	{
+		count				1
+		material			hl2/combineball_flicker_p
+		time				0.050
+		cycles				0.000
+		bunching			0.000
+		distribution		rect 0.000 0.000 0.000
+		direction			cone 0.000
+		orientation			view
+		speed				"0.000"
+		size				"30.000" to "50.000"
+		randomDistribution	1
+		aspect				"1.000"
+		fadeIn				0.000
+		fadeOut				0.000
+		color				0.250 0.250 0.250 1.000
+		fadeColor			0.250 0.250 0.250 1.000
+		offset				0.000 0.000 0.000
+		gravity				0.000
+	}
+}
+
+// the ball's end: a white burst of the same halo
+particle hl2_combineball_explode {
+	{
+		count				6
+		material			hl2/combineball_flicker_p
+		time				0.400
+		cycles				1.000
+		bunching			1.000
+		distribution		sphere 4.000 4.000 4.000
+		direction			outward 0.000
+		orientation			view
+		speed				"40.000" to "120.000"
+		size				"40.000" to "120.000"
+		aspect				"1.000"
+		fadeIn				0.000
+		fadeOut				0.800
+		color				1.000 1.000 1.000 1.000
+		fadeColor			0.000 0.000 0.000 0.000
+		offset				0.000 0.000 0.000
+		gravity				0.000
+	}
+}
+
+// frag grenade (grenade_frag.cpp CreateEffects): a red sprite trail, 0.5 s long, and the red glow
+particle hl2_fragtrail {
+	{
+		count				30
+		material			hl2/fragtrail
+		time				0.500
+		cycles				1.000
+		bunching			1.000
+		distribution		rect 0.000 0.000 0.000
+		direction			cone 0.000
+		orientation			view
+		speed				"0.000"
+		size				"6.000" to "1.000"
+		aspect				"1.000"
+		fadeIn				0.000
+		fadeOut				1.000
+		color				1.000 0.000 0.000 1.000
+		fadeColor			0.000 0.000 0.000 0.000
+		offset				0.000 0.000 0.000
+		gravity				0.000
+	}
+}
+
+// RPG smoke trail (weapon_rpg.cpp CMissile::CreateSmokeTrail, c_smoke_trail.cpp C_RocketTrail): a puff every
+// StartSize / 2 = 4 units of flight (375 a second at RPG_SPEED), grey 0.65 * 0.75..1.25 at opacity 0.2 (times
+// the smoke material's $alpha 0.27), half size 8 -> 32, living 0.95..1.05 s, drifting 2..16, fading to
+// nothing; half particle_smokegrenade, half particle_noisesphere. Doom emits at the missile each frame, so the
+// puffs are spread over the 25 units flown in a frame (the emitter's x axis points back along the flight).
+particle hl2_rockettrail {
+	{
+		count				180
+		material			hl2/rocketsmoke1
+		time				1.000
+		cycles				0.000
+		bunching			1.000
+		distribution		rect 12.000 4.000 4.000
+		direction			cone 180.000
+		orientation			view
+		speed				"2.000" to "16.000"
+		size				"8.000" to "36.000"
+		aspect				"1.000"
+		randomDistribution	1
+		fadeIn				0.000
+		fadeOut				1.000
+		color				0.650 0.650 0.650 0.110
+		fadeColor			0.000 0.000 0.000 0.000
+		offset				12.000 0.000 0.000
+		gravity				0.000
+	}
+	{
+		count				180
+		material			hl2/rocketsmoke2
+		time				1.000
+		cycles				0.000
+		bunching			1.000
+		distribution		rect 12.000 4.000 4.000
+		direction			cone 180.000
+		orientation			view
+		speed				"2.000" to "16.000"
+		size				"8.000" to "36.000"
+		aspect				"1.000"
+		randomDistribution	1
+		fadeIn				0.000
+		fadeOut				1.000
+		color				0.650 0.650 0.650 0.110
+		fadeColor			0.000 0.000 0.000 0.000
+		offset				12.000 0.000 0.000
+		gravity				0.000
+	}
+}

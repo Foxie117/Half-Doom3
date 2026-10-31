@@ -1,0 +1,70 @@
+/***********************************************************************
+
+weapon_hl2_altfire.script: Half-Life 2 secondary fires on top of weapon_hl2_gun
+
+weapon_hl2_smg1: CWeaponSMG1::SecondaryAttack, a contact grenade (ammo_smg1_grenade)
+weapon_hl2_ar2:  CWeaponAR2::SecondaryAttack + DelayedAttack, a 0.5 s charge (shake anim, Special1 sound),
+                 then the energy ball (ammo_ar2_altfire)
+
+Weapon def keys: "def_projectile_alt", "ammoType_alt", "alt_rate" (next secondary), "alt_primary_delay"
+(next primary), "alt_empty_delay" (retry after the empty click), "alt_charge" (AR2), "snd_altfire",
+"snd_altcharge". The secondary ammo is the player's, not in a clip (launchHL2Projectile, hl2UseAmmo).
+
+***********************************************************************/
+
+object weapon_hl2_smg1 : weapon_hl2_gun {
+	void		AltFire();
+};
+
+void weapon_hl2_smg1::AltFire() {
+	float now = sys.getTime();
+
+	if ( hl2AmmoCount( getKey( "ammoType_alt" ) ) <= 0 ) {
+		playAnim( ANIMCHANNEL_ALL, "noammo" );
+		startSound( "snd_empty", SND_CHANNEL_ITEM, false );
+		nextAltAttack = now + getFloatKey( "alt_empty_delay" );
+		Log( "altfire empty" );
+	} else {
+		startSound( "snd_altfire", SND_CHANNEL_WEAPON, false );
+		launchHL2Projectile( getKey( "def_projectile_alt" ), 0, 0 );
+		hl2UseAmmo( getKey( "ammoType_alt" ), 1 );
+		playAnim( ANIMCHANNEL_ALL, "altfire" );
+		nextAttack = now + getFloatKey( "alt_primary_delay" );
+		nextAltAttack = now + getFloatKey( "alt_rate" );
+		Log( "altfire grenades=" + hl2AmmoCount( getKey( "ammoType_alt" ) ) );
+	}
+	weaponState( "Idle", 0 );
+}
+
+object weapon_hl2_ar2 : weapon_hl2_gun {
+	void		AltFire();
+};
+
+void weapon_hl2_ar2::AltFire() {
+	float now = sys.getTime();
+
+	if ( hl2AmmoCount( getKey( "ammoType_alt" ) ) <= 0 ) {
+		// HandleFireOnEmpty
+		startSound( "snd_empty", SND_CHANNEL_ITEM, false );
+		nextAltAttack = now + getFloatKey( "alt_empty_delay" );
+		Log( "altfire empty" );
+		weaponState( "Idle", 0 );
+	}
+
+	// SecondaryAttack: charge, nothing fires for alt_charge seconds
+	playAnim( ANIMCHANNEL_ALL, "altcharge" );
+	startSound( "snd_altcharge", SND_CHANNEL_ITEM, false );
+	Log( "altfire charge" );
+	sys.wait( getFloatKey( "alt_charge" ) );
+
+	// DelayedAttack
+	now = sys.getTime();
+	playAnim( ANIMCHANNEL_ALL, "altfire" );
+	startSound( "snd_altfire", SND_CHANNEL_WEAPON, false );
+	launchHL2Projectile( getKey( "def_projectile_alt" ), 0, 0 );
+	hl2UseAmmo( getKey( "ammoType_alt" ), 1 );
+	nextAttack = now + getFloatKey( "alt_primary_delay" );
+	nextAltAttack = now + getFloatKey( "alt_rate" );
+	Log( "altfire ball balls=" + hl2AmmoCount( getKey( "ammoType_alt" ) ) );
+	weaponState( "Idle", 0 );
+}

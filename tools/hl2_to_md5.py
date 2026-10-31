@@ -1,0 +1,187 @@
+"""Convert a Source view model (MDL v44-v49) to Doom 3 md5mesh + one md5anim per sequence.
+
+Usage: hl2_to_md5.py <model.mdl> <out_dir> <material_prefix>
+  e.g. hl2_to_md5.py work/hl2/models/weapons/v_shotgun.mdl d3/d3hl2/models/md5/weapons/hl2_shotgun_view \
+       models/weapons/hl2/shotgun
+
+Writes <out_dir>/<mdl stem>.md5mesh, <out_dir>/<sequence>.md5anim and <out_dir>/sequences.txt
+(sequence, activity, frames, fps, events) for writing the model decl and weapon script.
+
+Joints: a root "origin" (identity), the model's bones, then one joint per attachment, named for Doom 3's
+idWeapon: muzzle -> "barrel" and "flash", "1" (shell eject) -> "eject".
+Doom 3 shares Source's axes (X forward, Y left, Z up) and units, so nothing is rotated or scaled.
+md5 stores unit quaternions as x, y, z with w <= 0; Doom triangles are clockwise seen from the front.
+"""
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(__file__))
+import hl2_mdl as h  # noqa: E402
+
+ATTACHMENT_JOINTS = {'muzzle': ['barrel', 'flash'], '1': ['eject']}
+
+
+def mat_to_quat(m):
+    t = m[0, 0] + m[1, 1] + m[2, 2]
+    if t > 0:
+        s = np.sqrt(t + 1.0) * 2
+        q = ((m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s, 0.25 * s)
+    elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+        s = np.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2]) * 2
+        q = (0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s, (m[2, 1] - m[1, 2]) / s)
+    elif m[1, 1] > m[2, 2]:
+        s = np.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2]) * 2
+        q = ((m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s, (m[0, 2] - m[2, 0]) / s)
+    else:
+        s = np.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]) * 2
+        q = ((m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s, (m[1, 0] - m[0, 1]) / s)
+    return h.quat_normalize(tuple(float(c) for c in q))
+
+
+def md5q(q):
+    q = h.quat_normalize(q)
+    return q if q[3] <= 0 else (-q[0], -q[1], -q[2], -q[3])
+
+
+def build_skeleton(m):
+    """Joint list: (name, parent) and a function local_pose(bone_locals) -> joint locals."""
+    joints = [('origin', -1)] + [(b['name'], b['parent'] + 1) for b in m.bones]
+    extra = []
+    for a in m.attachments:
+        loc = a['local']
+        pos = tuple(float(c) for c in loc[:, 3])
+        quat = mat_to_quat(loc[:, :3])
+        # Doom's names for the ones idWeapon uses, else the attachment's own name ("att_fork1t") for effects
+        names = ATTACHMENT_JOINTS.get(a['name']) or ['att_' + a['name'].lower()]
+        for name in names:
+            joints.append((name, a['bone'] + 1))
+            extra.append((pos, quat))
+
+    def locals_for(bone_locals):
+        return [((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))] + list(bone_locals) + extra
+    return joints, locals_for
+
+
+def fmt(v):
+    return ' '.join('%.10g' % c for c in v)
+
+
+def write_mesh(m, path, mat_prefix, joints, locals_for, bind_local=None):
+    if bind_local is None:
+        bind_local = [(b['pos'], b['quat']) for b in m.bones]
+    world = h.world_pose([p for _, p in joints], locals_for(bind_local))
+    material_names = [m.textures[i] for i in m.skins[0]]
+
+    # winding: vote face normals against stored vertex normals
+    pos = np.array([v['pos'] for v in m.vertices])
+    nrm = np.array([v['normal'] for v in m.vertices])
+    vote = 0.0
+    for _, _, _, (a, b, c) in m.triangles:
+        fn = np.cross(pos[b] - pos[a], pos[c] - pos[a])
+        vote += float(fn @ (nrm[a] + nrm[b] + nrm[c]))
+    # Doom 3 wants cross(b - a, c - a) pointing away from the front
+    flip = vote > 0
+
+    by_mat = {}
+    for bp, mi, mat, tri in m.triangles:
+        by_mat.setdefault(mat, []).append(tri)
+
+    with open(path, 'w') as f:
+        f.write('MD5Version 10\ncommandline "hl2_to_md5.py %s"\n\n' % os.path.basename(path))
+        f.write('numJoints %d\nnumMeshes %d\n\njoints {\n' % (len(joints), len(by_mat)))
+        for (name, parent), (p, q) in zip(joints, world):
+            f.write('\t"%s"\t%d ( %s ) ( %s )\n' % (name, parent, fmt(p), fmt(md5q(q)[:3])))
+        f.write('}\n')
+
+        for mat, tris in sorted(by_mat.items()):
+            used = sorted({v for t in tris for v in t})
+            remap = {v: i for i, v in enumerate(used)}
+            f.write('\nmesh {\n\tshader "%s/%s"\n\n\tnumverts %d\n' % (mat_prefix, material_names[mat].lower().replace(" ", "_"), len(used)))
+            weights = []
+            for vi in used:
+                v = m.vertices[vi]
+                start = len(weights)
+                for bone, w in v['weights']:
+                    ptb = m.bones[bone]['pose_to_bone']
+                    local = ptb[:, :3] @ np.array(v['pos']) + ptb[:, 3]
+                    weights.append((bone + 1, w, local))
+                f.write('\tvert %d ( %s ) %d %d\n' % (remap[vi], fmt(v['uv']), start, len(v['weights'])))
+            f.write('\n\tnumtris %d\n' % len(tris))
+            for ti, (a, b, c) in enumerate(tris):
+                if flip:
+                    b, c = c, b
+                f.write('\ttri %d %d %d %d\n' % (ti, remap[a], remap[b], remap[c]))
+            f.write('\n\tnumweights %d\n' % len(weights))
+            for wi, (j, w, local) in enumerate(weights):
+                f.write('\tweight %d %d %.10g ( %s )\n' % (wi, j, w, fmt(local)))
+            f.write('}\n')
+    return flip
+
+
+def write_anim(m, seq, path, joints, locals_for):
+    ai = seq['anims'][0]
+    a = m.anims[ai]
+    frames = [locals_for(f) for f in m.decode_anim(ai)]
+    parents = [p for _, p in joints]
+    nj = len(joints)
+    with open(path, 'w') as f:
+        f.write('MD5Version 10\ncommandline "hl2_to_md5.py %s"\n\n' % seq['label'])
+        f.write('numFrames %d\nnumJoints %d\nframeRate %d\nnumAnimatedComponents %d\n\n' % (
+            len(frames), nj, round(a['fps']), nj * 6))
+        f.write('hierarchy {\n')
+        for i, (name, parent) in enumerate(joints):
+            f.write('\t"%s"\t%d 63 %d\n' % (name, parent, i * 6))
+        f.write('}\n\nbounds {\n')
+        for fr in frames:
+            world = h.world_pose(parents, fr)
+            skinned = m.skin(world[1:1 + len(m.bones)])
+            f.write('\t( %s ) ( %s )\n' % (fmt(skinned.min(0)), fmt(skinned.max(0))))
+        f.write('}\n\nbaseframe {\n')
+        for p, q in frames[0]:
+            f.write('\t( %s ) ( %s )\n' % (fmt(p), fmt(md5q(q)[:3])))
+        f.write('}\n')
+        for fi, fr in enumerate(frames):
+            f.write('\nframe %d {\n' % fi)
+            for p, q in fr:
+                f.write('\t%s %s\n' % (fmt(p), fmt(md5q(q)[:3])))
+            f.write('}\n')
+    return len(frames), a['fps']
+
+
+def main(mdl, out_dir, mat_prefix):
+    m = h.Model(mdl)
+    assert m.check_pose_to_bone() < 1e-3 and m.check_skinning() < 1e-2, 'model self-check failed'
+    os.makedirs(out_dir, exist_ok=True)
+    joints, locals_for = build_skeleton(m)
+    stem = os.path.splitext(os.path.basename(mdl))[0]
+    # a prop (no multi-frame sequence) is drawn in its one-frame pose, which can differ from the bones' bind
+    # pose (studiomdl folds a root rotation into the animation: w_missile and crossbow_bolt point along +X
+    # only in their pose); its static bake (md5_to_ase.py) must see that pose
+    pose = None
+    if m.sequences and all(m.anims[seq['anims'][0]]['numframes'] < 2 for seq in m.sequences):
+        try:
+            pose = m.decode_anim(m.sequences[0]['anims'][0])[0]
+        except (IndexError, NotImplementedError, ValueError) as e:
+            print('pose not decoded (%s), bind pose kept' % e)
+    flip = write_mesh(m, os.path.join(out_dir, stem + '.md5mesh'), mat_prefix, joints, locals_for, pose)
+    lines = []
+    for seq in m.sequences:
+        a = m.anims[seq['anims'][0]]
+        if a['numframes'] < 2:
+            continue            # one-frame poses (third-person gestures) are not view anims
+        n, fps = write_anim(m, seq, os.path.join(out_dir, seq['label'] + '.md5anim'), joints, locals_for)
+        ev = ' '.join('%s@%.3f:%s' % (e['event'], e['cycle'], e['options'] or e['name']) for e in seq['events'])
+        lines.append('%s %s frames=%d fps=%g %s' % (seq['label'], seq['activity'], n, fps, ev))
+    with open(os.path.join(out_dir, 'sequences.txt'), 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+    print('joints', len(joints), 'winding flipped' if flip else 'winding kept', 'materials',
+          [m.textures[i] for i in m.skins[0]])
+    print('\n'.join(lines))
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 4:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])

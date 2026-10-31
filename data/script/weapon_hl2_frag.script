@@ -1,0 +1,111 @@
+/***********************************************************************
+
+weapon_hl2_frag.script: Half-Life 2 frag grenade, after CWeaponFrag HL2's code
+
+- attack: pull back (drawbackhigh), throw on release (throw anim, the grenade leaves at EVENT_WEAPON_THROW,
+  1200 along the view: def_projectile)
+- attack2: pull back low (drawbacklow); on release lob it (lob anim, 350 forward + 50 up: def_projectile_lob),
+  or roll it along the floor when crouched (roll anim, 700 level: def_projectile_roll)
+- the drawback anim always finishes before the throw (m_bDrawbackFinished); fuse 3 s from the throw
+- then the next grenade is drawn, or the weapon switches away when none are left
+
+***********************************************************************/
+
+object weapon_hl2_frag : weapon_base {
+	void		init();
+
+	void		Lower();
+	void		Raise();
+	void		Idle();
+	void		PullHigh();
+	void		PullLow();
+	void		Release( string anim, string projectileKey, float delay );
+	void		ExitCinematic();
+	void		Log( string msg );
+};
+
+void weapon_hl2_frag::init() {
+	weaponState( "Raise", 0 );
+}
+
+void weapon_hl2_frag::Log( string msg ) {
+}
+
+void weapon_hl2_frag::Raise() {
+	weaponRising();
+	playAnim( ANIMCHANNEL_ALL, "raise" );
+	Log( "raise" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponState( "Idle", 0 );
+}
+
+// HL2's frag has no holster sequence: it just goes away
+void weapon_hl2_frag::Lower() {
+	weaponLowering();
+	weaponHolstered();
+	waitUntil( WEAPON_RAISEWEAPON );
+	weaponState( "Raise", 0 );
+}
+
+void weapon_hl2_frag::Idle() {
+	if ( ammoAvailable() <= 0 ) {
+		weaponOutOfAmmo();
+		nextWeapon();
+	} else {
+		weaponReady();
+	}
+	playCycle( ANIMCHANNEL_ALL, "idle" );
+	while( 1 ) {
+		if ( WEAPON_LOWERWEAPON ) {
+			weaponState( "Lower", 4 );
+		}
+		if ( ammoAvailable() > 0 ) {
+			if ( WEAPON_ATTACK ) {
+				weaponState( "PullHigh", 0 );
+			}
+			if ( WEAPON_ATTACK2 ) {
+				weaponState( "PullLow", 0 );
+			}
+		}
+		waitFrame();
+	}
+}
+
+void weapon_hl2_frag::PullHigh() {
+	playAnim( ANIMCHANNEL_ALL, "pullhigh" );
+	Log( "pull high" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	waitUntil( !WEAPON_ATTACK );
+	Release( "throw", "def_projectile", getFloatKey( "throw_delay" ) );
+}
+
+void weapon_hl2_frag::PullLow() {
+	playAnim( ANIMCHANNEL_ALL, "pulllow" );
+	Log( "pull low" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	waitUntil( !WEAPON_ATTACK2 );
+	if ( hl2OwnerCrouched() ) {
+		Release( "roll", "def_projectile_roll", getFloatKey( "roll_delay" ) );
+	} else {
+		Release( "lob", "def_projectile_lob", getFloatKey( "roll_delay" ) );
+	}
+}
+
+// the anim plays, the grenade leaves at the throw event, then the next one is drawn
+void weapon_hl2_frag::Release( string anim, string projectileKey, float delay ) {
+	playAnim( ANIMCHANNEL_ALL, anim );
+	sys.wait( delay );
+	startSound( "snd_throw", SND_CHANNEL_WEAPON, false );
+	launchHL2Projectile( getKey( projectileKey ), 0, 0 );
+	useAmmo( 1 );
+	Log( anim );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	if ( ammoAvailable() > 0 ) {
+		weaponState( "Raise", 0 );
+	}
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_frag::ExitCinematic() {
+	weaponState( "Idle", 0 );
+}

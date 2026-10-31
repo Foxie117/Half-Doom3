@@ -1,0 +1,219 @@
+/***********************************************************************
+
+weapon_shotgun.script: Half-Life 2 shotgun, after CWeaponShotgun
+HL2's code
+
+- fire, then pump if rounds are left (m_bNeedPump)
+- reload one shell per loop; the shell goes in when the loop anim starts (FillClip)
+- attack during a reload stops it after the current loop, with no finish anim and no pump
+- a reload that started from an empty clip ends with a pump
+- an empty clip reloads by itself when there is reserve ammo
+Timing is the length of each view model anim, as HL2's SequenceDuration().
+- secondary attack (WEAPON_ATTACK2) fires both barrels: 12 pellets, 2 shells; with one shell left it
+  fires a normal shot
+
+***********************************************************************/
+
+object weapon_shotgun : weapon_base {
+	float		spread;
+	float		pellets;
+	float		pelletsDouble;
+	boolean		needPump;
+
+	void		init();
+
+	void		Lower();
+	void		Raise();
+	void		Idle();
+	void		Lowered();
+	void		NoAmmo();
+	void		Fire();
+	void		FireDouble();
+	void		Pump();
+	void		Reload();
+	void		ExitCinematic();
+	void		Log( string msg );
+};
+
+void weapon_shotgun::init() {
+	spread		= getFloatKey( "spread" );
+	pellets		= getFloatKey( "num_pellets" );
+	pelletsDouble = getFloatKey( "num_pellets_double" );
+	needPump	= false;
+	weaponState( "Raise", 0 );
+}
+
+void weapon_shotgun::Log( string msg ) {
+}
+
+void weapon_shotgun::Raise() {
+	weaponRising();
+	playAnim( ANIMCHANNEL_ALL, "raise" );
+	Log( "raise" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_shotgun::Lower() {
+	weaponLowering();
+	playAnim( ANIMCHANNEL_ALL, "putaway" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponHolstered();
+	waitUntil( WEAPON_RAISEWEAPON );
+	weaponState( "Raise", 0 );
+}
+
+void weapon_shotgun::Idle() {
+	float clip;
+	float reserve;
+
+	if ( !ammoInClip() ) {
+		weaponOutOfAmmo();
+	} else {
+		weaponReady();
+	}
+	playCycle( ANIMCHANNEL_ALL, "idle" );
+	Log( "idle" );
+	while( 1 ) {
+		if ( WEAPON_LOWERWEAPON ) {
+			weaponState( "Lower", 4 );
+		}
+		if ( hl2Lowered() ) {
+			weaponState( "Lowered", 0 );
+		}
+		if ( needPump ) {
+			weaponState( "Pump", 0 );
+		}
+		clip = ammoInClip();
+		// Doom 3's inventory count includes the rounds in the clip
+		reserve = ammoAvailable() - clip;
+		// HL2 checks the secondary attack first
+		if ( WEAPON_ATTACK2 ) {
+			if ( clip >= 2 ) {
+				weaponState( "FireDouble", 0 );
+			} else if ( clip == 1 ) {
+				weaponState( "Fire", 0 );
+			} else if ( reserve > 0 ) {
+				weaponState( "Reload", 0 );
+			} else {
+				weaponState( "NoAmmo", 0 );
+			}
+		}
+		if ( WEAPON_ATTACK ) {
+			if ( clip > 0 ) {
+				weaponState( "Fire", 0 );
+			} else if ( reserve > 0 ) {
+				weaponState( "Reload", 0 );
+			} else {
+				weaponState( "NoAmmo", 0 );
+			}
+		}
+		if ( reserve > 0 && ( clip <= 0 || ( WEAPON_RELOAD && clip < clipSize() ) ) ) {
+			weaponState( "Reload", 0 );
+		}
+		waitFrame();
+	}
+}
+
+void weapon_shotgun::NoAmmo() {
+	playAnim( ANIMCHANNEL_ALL, "noammo" );
+	Log( "dryfire" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_shotgun::Fire() {
+	launchProjectiles( pellets, spread, 0, 1.0, 1.0 );
+	playAnim( ANIMCHANNEL_ALL, "fire" );
+	Log( "fire" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	// HL2 pumps "so long as some rounds are left"
+	needPump = ( ammoInClip() > 0 );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_shotgun::FireDouble() {
+	launchProjectiles( pelletsDouble, spread, 0, 1.0, 1.0 );
+	useAmmo( 1 );		// launchProjectiles used the first shell
+	playAnim( ANIMCHANNEL_ALL, "altfire" );
+	Log( "fire_double" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	needPump = ( ammoInClip() > 0 );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_shotgun::Pump() {
+	playAnim( ANIMCHANNEL_ALL, "pump" );
+	Log( "pump" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	needPump = false;
+	weaponState( "Idle", 0 );
+}
+
+void weapon_shotgun::Reload() {
+	boolean interrupted;
+
+	weaponReloading();
+	if ( ammoInClip() <= 0 ) {
+		needPump = true;
+	}
+	playAnim( ANIMCHANNEL_ALL, "reload_start" );
+	Log( "reload_start" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+
+	interrupted = false;
+	while( ammoInClip() < clipSize() && ammoAvailable() > ammoInClip() ) {
+		addToClip( 1 );
+		playAnim( ANIMCHANNEL_ALL, "reload_loop" );
+		Log( "reload_loop" );
+		while( !animDone( ANIMCHANNEL_ALL, 0 ) ) {
+			if ( ( WEAPON_ATTACK || WEAPON_ATTACK2 ) && ammoInClip() >= 1 ) {
+				interrupted = true;
+			}
+			if ( WEAPON_LOWERWEAPON ) {
+				weaponState( "Lower", 4 );
+			}
+			waitFrame();
+		}
+		if ( interrupted ) {
+			break;
+		}
+	}
+
+	if ( interrupted ) {
+		needPump = false;
+		Log( "reload_interrupted" );
+		weaponState( "Fire", 0 );
+	}
+
+	playAnim( ANIMCHANNEL_ALL, "reload_end" );
+	Log( "reload_end" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_shotgun::ExitCinematic() {
+	weaponState( "Idle", 0 );
+}
+
+// CBaseHLCombatWeapon::Lower / Ready: looking at a GUI or talking (Doom's LowerWeapon) tilts the weapon down
+// with its lowered anims instead of dropping it out of view; no firing until it comes back up
+void weapon_shotgun::Lowered() {
+	boolean cycling;
+
+	cycling = false;
+	playAnim( ANIMCHANNEL_ALL, "lower" );
+	while( hl2Lowered() && !WEAPON_LOWERWEAPON ) {
+		if ( !cycling && animDone( ANIMCHANNEL_ALL, 0 ) ) {
+			playCycle( ANIMCHANNEL_ALL, "lowered" );
+			cycling = true;
+		}
+		waitFrame();
+	}
+	if ( WEAPON_LOWERWEAPON ) {
+		weaponState( "Lower", 4 );
+	}
+	playAnim( ANIMCHANNEL_ALL, "unlower" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponState( "Idle", 0 );
+}

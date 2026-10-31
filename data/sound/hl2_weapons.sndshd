@@ -1,0 +1,41 @@
+// Half-Life 2 weapon sounds, from HL2's scripts/game_sounds_weapons.txt.
+// Volumes: HL2 linear volume as dB (20*log10). Distances: as Doom 3's player weapon sounds.
+
+hl2_shotgun_single {
+	minDistance	10
+	maxDistance	30
+	volume		-1.3		// 0.86
+	no_dups
+	sound/weapons/hl2/shotgun/shotgun_fire7.wav
+}
+
+hl2_shotgun_double {
+	minDistance	10
+	maxDistance	30
+	volume		0		// 1.0
+	sound/weapons/hl2/shotgun/shotgun_dbl_fire7.wav
+}
+
+hl2_shotgun_pump {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1		// 0.7, Weapon_Shotgun.Special1
+	sound/weapons/hl2/shotgun/shotgun_cock.wav
+}
+
+hl2_shotgun_reload {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1		// 0.7
+	no_dups
+	sound/weapons/hl2/shotgun/shotgun_reload1.wav
+	sound/weapons/hl2/shotgun/shotgun_reload2.wav
+	sound/weapons/hl2/shotgun/shotgun_reload3.wav
+}
+
+hl2_shotgun_empty {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1		// 0.7
+	sound/weapons/hl2/shotgun/shotgun_empty.wav
+}

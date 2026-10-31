@@ -1,0 +1,339 @@
+/***********************************************************************
+
+weapon_hl2_gun.script: Half-Life 2 bullet weapons (pistol, .357, SMG1, AR2), after CBaseCombatWeapon /
+CBaseHLCombatWeapon / CHLMachineGun / CWeaponPistol HL2's code, game/shared)
+
+Weapon def keys:
+	"fire_rate"				seconds between shots while attack is held (GetFireRate)
+	"fire_rate_click"		pistol (CWeaponPistol::ItemPostFrame): a new click may fire this long after the last
+							shot (0.1) once attack is released; without it clicking is no faster than holding
+	"fire_rate_exact"		0: the next shot is due fire_rate after this one fired (the .357's own
+							PrimaryAttack, curtime + 0.75); default 1, after the one that was due
+							(CBaseCombatWeapon::PrimaryAttack, CHLMachineGun)
+	"spread"				half angle of the bullet cone in degrees (VECTOR_CONE_nDEGREES = n / 2)
+	"spread_max"			pistol accuracy: spread grows to this with "spread_penalty" seconds per shot,
+	"spread_penalty"		up to "spread_penalty_max", and recovers 1 per second while attack is up
+	"spread_penalty_max"
+	"shots_reset_time"		pistol: the shot count (recoil anims) restarts after this long without firing;
+							without it the count restarts when attack is released (CHLMachineGun)
+	"dryfire_delay"			seconds after a dry fire before trying again (pistol 0.2), default: the anim length
+
+Anims: raise, idle, fire, fire1, fire2, fire3 (ACT_VM_PRIMARYATTACK, ACT_VM_RECOIL1-3 by the shot count:
+first shot fire, then fire1, fire2, fire3 and on), noammo, reload, putaway; "altfire" for derived weapons.
+- empty clip with reserve ammo reloads by itself (ReloadOrSwitchWeapons); the clip is filled when the reload
+  anim ends (FinishReload), with min( clip room, reserve )
+- attack with an empty clip and no reserve dry fires
+- secondary attack: AltFire(), empty here; derived objects override it
+
+***********************************************************************/
+
+object weapon_hl2_gun : weapon_base {
+	float		fireRate;
+	float		fireRateClick;
+	boolean		clickRefire;
+	boolean		fireRateExact;
+	float		spreadMin;
+	float		spreadMax;
+	float		spreadPenaltyShot;
+	float		spreadPenaltyMax;
+	float		shotsResetTime;
+	float		dryFireDelay;
+
+	float		nextAttack;		// m_flNextPrimaryAttack
+	float		nextAltAttack;	// m_flNextSecondaryAttack
+	float		soonestAttack;	// m_flSoonestPrimaryAttack (pistol clicking)
+	float		penalty;		// m_flAccuracyPenalty
+	float		shots;			// m_nShotsFired
+	float		lastShot;
+	float		lastPenaltyTime;
+	boolean		reloadWanted;	// the reload key is one frame in Doom; HL2 holds it until a reload can start
+
+	void		init();
+
+	void		Lower();
+	void		Raise();
+	void		Idle();
+	void		Lowered();
+	void		NoAmmo();
+	void		Fire();
+	void		AltFire();
+	void		Reload();
+	void		ExitCinematic();
+
+	void		UpdatePenalty();
+	float		Spread();
+	string		FireAnim();
+	void		Log( string msg );
+};
+
+void weapon_hl2_gun::init() {
+	fireRate			= getFloatKey( "fire_rate" );
+	fireRateClick		= getFloatKey( "fire_rate_click" );
+	clickRefire			= true;
+	if ( !fireRateClick ) {
+		fireRateClick = fireRate;
+		clickRefire = false;
+	}
+	fireRateExact		= true;
+	if ( getKey( "fire_rate_exact" ) == "0" ) {
+		fireRateExact = false;
+	}
+	spreadMin			= getFloatKey( "spread" );
+	spreadMax			= getFloatKey( "spread_max" );
+	spreadPenaltyShot	= getFloatKey( "spread_penalty" );
+	spreadPenaltyMax	= getFloatKey( "spread_penalty_max" );
+	shotsResetTime		= getFloatKey( "shots_reset_time" );
+	dryFireDelay		= getFloatKey( "dryfire_delay" );
+	nextAttack			= 0;
+	nextAltAttack		= 0;
+	soonestAttack		= 0;
+	penalty				= 0;
+	shots				= 0;
+	lastShot			= -100;
+	lastPenaltyTime		= sys.getTime();
+	weaponState( "Raise", 0 );
+}
+
+void weapon_hl2_gun::Log( string msg ) {
+}
+
+// CWeaponPistol::UpdatePenaltyTime: recover while attack is up and the click refire time has passed
+void weapon_hl2_gun::UpdatePenalty() {
+	float now = sys.getTime();
+	if ( !WEAPON_ATTACK && soonestAttack < now ) {
+		penalty = penalty - ( now - lastPenaltyTime );
+		if ( penalty < 0 ) {
+			penalty = 0;
+		}
+		if ( penalty > spreadPenaltyMax ) {
+			penalty = spreadPenaltyMax;
+		}
+	}
+	lastPenaltyTime = now;
+}
+
+// CWeaponPistol::GetBulletSpread: lerp from spread to spread_max over the penalty
+float weapon_hl2_gun::Spread() {
+	float ramp;
+	if ( !spreadMax || !spreadPenaltyMax ) {
+		return spreadMin;
+	}
+	ramp = penalty / spreadPenaltyMax;
+	if ( ramp > 1 ) {
+		ramp = 1;
+	}
+	return spreadMin + ( spreadMax - spreadMin ) * ramp;
+}
+
+// GetPrimaryAttackActivity: ACT_VM_PRIMARYATTACK, then RECOIL1-3 as the burst goes on
+string weapon_hl2_gun::FireAnim() {
+	if ( shots < 2 ) {
+		return "fire";
+	}
+	if ( shots < 3 ) {
+		return "fire1";
+	}
+	if ( shots < 4 ) {
+		return "fire2";
+	}
+	return "fire3";
+}
+
+void weapon_hl2_gun::Raise() {
+	UpdateSkin();		// the crossbow shows its bolt loaded or not
+	weaponRising();
+	playAnim( ANIMCHANNEL_ALL, "raise" );
+	Log( "raise" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_gun::Lower() {
+	weaponLowering();
+	playAnim( ANIMCHANNEL_ALL, "putaway" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponHolstered();
+	waitUntil( WEAPON_RAISEWEAPON );
+	weaponState( "Raise", 0 );
+}
+
+void weapon_hl2_gun::Idle() {
+	float clip;
+	float reserve;
+	float now;
+	boolean idling;
+
+	if ( !ammoInClip() ) {
+		weaponOutOfAmmo();
+	} else {
+		weaponReady();
+	}
+	if ( !animDone( ANIMCHANNEL_ALL, 0 ) ) {
+		// let a fire anim finish before the idle loop starts
+		while( !animDone( ANIMCHANNEL_ALL, 0 ) && !WEAPON_ATTACK && !WEAPON_ATTACK2 && !WEAPON_RELOAD && !WEAPON_LOWERWEAPON ) {
+			UpdatePenalty();
+			if ( !WEAPON_ATTACK && !shotsResetTime ) {
+				shots = 0;
+			}
+			waitFrame();
+		}
+	}
+	idling = false;
+	while( 1 ) {
+		now = sys.getTime();
+		clip = ammoInClip();
+		reserve = ammoAvailable() - clip;		// Doom's inventory count includes the clip
+		// an empty clip with ammo left reloads as soon as the shot's wait is over: hold the fire anim's last
+		// pose instead of a few frames of idle (HL2 goes from the fire anim straight into the reload)
+		if ( !idling && animDone( ANIMCHANNEL_ALL, 0 ) && !( clip <= 0 && reserve > 0 && !WEAPON_ATTACK ) ) {
+			playCycle( ANIMCHANNEL_ALL, "idle" );
+			idling = true;
+		}
+		UpdatePenalty();
+		if ( WEAPON_LOWERWEAPON ) {
+			weaponState( "Lower", 4 );
+		}
+		if ( hl2Lowered() && getKey( "hl2_lower" ) == "1" ) {
+			weaponState( "Lowered", 0 );
+		}
+		if ( !WEAPON_ATTACK ) {
+			if ( !shotsResetTime ) {
+				shots = 0;			// CHLMachineGun::ItemPostFrame
+			}
+			// CWeaponPistol::ItemPostFrame: refire as fast as the player clicks
+			if ( clickRefire && soonestAttack < now && nextAttack > now - 0.1 ) {
+				nextAttack = now - 0.1;
+			}
+		}
+		if ( WEAPON_RELOAD ) {
+			reloadWanted = true;
+		}
+		if ( clip >= clipSize() || reserve <= 0 ) {
+			reloadWanted = false;
+		}
+		if ( WEAPON_ATTACK2 && nextAltAttack <= now ) {
+			weaponState( "AltFire", 0 );
+		}
+		if ( WEAPON_ATTACK && nextAttack <= now ) {
+			if ( clip > 0 ) {
+				weaponState( "Fire", 0 );
+			} else if ( reserve > 0 ) {
+				weaponState( "Reload", 0 );
+			} else {
+				weaponState( "NoAmmo", 0 );
+			}
+		}
+		// ReloadOrSwitchWeapons: an empty clip reloads once the next shot would be due (crossbow: after the fire anim)
+		if ( reserve > 0 && nextAttack <= now && ( ( clip <= 0 && !WEAPON_ATTACK ) || ( reloadWanted && clip < clipSize() ) ) ) {
+			reloadWanted = false;
+			weaponState( "Reload", 0 );
+		}
+		waitFrame();
+	}
+}
+
+void weapon_hl2_gun::NoAmmo() {
+	float now = sys.getTime();
+	playAnim( ANIMCHANNEL_ALL, "noammo" );
+	startSound( "snd_empty", SND_CHANNEL_ITEM, false );
+	Log( "dryfire" );
+	if ( dryFireDelay ) {
+		soonestAttack = now + dryFireDelay;
+		nextAttack = now + dryFireDelay;
+		sys.wait( dryFireDelay );
+	} else {
+		waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+		nextAttack = sys.getTime();
+	}
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_gun::Fire() {
+	float now = sys.getTime();
+
+	if ( shotsResetTime ) {
+		// CWeaponPistol::PrimaryAttack: a pause restarts the count
+		if ( now - lastShot > shotsResetTime ) {
+			shots = 1;
+		} else {
+			shots = shots + 1;
+		}
+	} else {
+		shots = shots + 1;
+	}
+	lastShot = now;
+
+	// CHLMachineGun::PrimaryAttack keeps the rate exact: the next shot is due fire_rate after this one was due
+	if ( !fireRateExact || nextAttack < now - fireRate ) {
+		nextAttack = now;
+	}
+	nextAttack = nextAttack + fireRate;
+	soonestAttack = now + fireRateClick;
+
+	startSound( "snd_fire", SND_CHANNEL_WEAPON, false );
+	launchProjectiles( 1, Spread(), 0, 1.0, 1.0 );
+	penalty = penalty + spreadPenaltyShot;
+	playAnim( ANIMCHANNEL_ALL, FireAnim() );
+	Log( "fire " + FireAnim() + " spread=" + Spread() );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_gun::AltFire() {
+	weaponState( "Idle", 0 );
+}
+
+// CBaseCombatWeapon::DefaultReload / FinishReload: the clip fills when the anim is over
+void weapon_hl2_gun::Reload() {
+	float room;
+	float reserve;
+
+	weaponReloading();
+	playAnim( ANIMCHANNEL_ALL, "reload" );
+	startSound( "snd_reload", SND_CHANNEL_ITEM, false );
+	Log( "reload" );
+	while( !animDone( ANIMCHANNEL_ALL, 0 ) ) {
+		if ( WEAPON_LOWERWEAPON ) {
+			// switched away: the reload is cancelled (clip unchanged), its sound with it, and the holster
+			// blends in from the reload pose instead of snapping to its first frame
+			stopSound( SND_CHANNEL_ITEM, false );
+			weaponState( "Lower", 4 );
+		}
+		waitFrame();
+	}
+	room = clipSize() - ammoInClip();
+	reserve = ammoAvailable() - ammoInClip();
+	if ( reserve < room ) {
+		room = reserve;
+	}
+	addToClip( room );
+	penalty = 0;		// CWeaponPistol::Reload
+	nextAttack = sys.getTime();
+	Log( "reloaded" );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_gun::ExitCinematic() {
+	weaponState( "Idle", 0 );
+}
+
+// CBaseHLCombatWeapon::Lower / Ready: looking at a GUI or talking (Doom's LowerWeapon) tilts the weapon down
+// with its lowered anims instead of dropping it out of view; no firing until it comes back up
+void weapon_hl2_gun::Lowered() {
+	boolean cycling;
+
+	cycling = false;
+	playAnim( ANIMCHANNEL_ALL, "lower" );
+	while( hl2Lowered() && !WEAPON_LOWERWEAPON ) {
+		if ( !cycling && animDone( ANIMCHANNEL_ALL, 0 ) ) {
+			playCycle( ANIMCHANNEL_ALL, "lowered" );
+			cycling = true;
+		}
+		waitFrame();
+	}
+	if ( WEAPON_LOWERWEAPON ) {
+		weaponState( "Lower", 4 );
+	}
+	playAnim( ANIMCHANNEL_ALL, "unlower" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponState( "Idle", 0 );
+}

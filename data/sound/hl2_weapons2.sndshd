@@ -1,0 +1,380 @@
+// Half-Life 2 sounds from scripts/*sounds*.txt, built by tools/port_sounds.py
+
+hl2_weapon_pistol_single {
+	minDistance	10
+	maxDistance	30
+	volume		-5.2
+	sound/hl2/weapons/pistol/pistol_fire2.wav
+}
+
+hl2_weapon_pistol_empty {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/pistol/pistol_empty.wav
+}
+
+hl2_weapon_pistol_reload {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/pistol/pistol_reload1.wav
+}
+
+hl2_weapon_357_single {
+	minDistance	10
+	maxDistance	30
+	volume		-0.6
+	sound/hl2/weapons/357/357_fire2.wav
+	sound/hl2/weapons/357/357_fire3.wav
+}
+
+hl2_weapon_357_openloader {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/357/357_reload1.wav
+}
+
+hl2_weapon_357_removeloader {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/357/357_reload4.wav
+}
+
+hl2_weapon_357_replaceloader {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/357/357_reload3.wav
+}
+
+hl2_weapon_357_spin {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/357/357_spin1.wav
+}
+
+hl2_weapon_smg1_single {
+	minDistance	10
+	maxDistance	30
+	volume		-5.2
+	sound/hl2/weapons/smg1/smg1_fire1.wav
+}
+
+hl2_weapon_smg1_empty {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/pistol/pistol_empty.wav
+}
+
+hl2_weapon_smg1_reload {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/smg1/smg1_reload.wav
+}
+
+hl2_weapon_smg1_double {
+	minDistance	10
+	maxDistance	30
+	volume		-4.3
+	sound/hl2/weapons/ar2/ar2_altfire.wav
+}
+
+hl2_weapon_ar2_single {
+	minDistance	10
+	maxDistance	30
+	volume		-1.9
+	sound/hl2/weapons/ar2/fire1.wav
+}
+
+hl2_weapon_ar2_empty {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/ar2/ar2_empty.wav
+}
+
+hl2_weapon_ar2_reload {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/ar2/ar2_reload.wav
+}
+
+hl2_weapon_ar2_reload_rotate {
+	minDistance	10
+	maxDistance	30
+	volume		-0.9
+	sound/hl2/weapons/ar2/ar2_reload_rotate.wav
+}
+
+hl2_weapon_ar2_reload_push {
+	minDistance	10
+	maxDistance	30
+	volume		-0.9
+	sound/hl2/weapons/ar2/ar2_reload_push.wav
+}
+
+hl2_weapon_combineguard_special1 {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/cguard/charging.wav
+}
+
+hl2_weapon_irifle_empty {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/ar2/ar2_empty.wav
+}
+
+hl2_npc_combineball_launch {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/weapons/physcannon/energy_sing_flyby1.wav
+	sound/hl2/weapons/physcannon/energy_sing_flyby2.wav
+}
+
+hl2_npc_combineball_explosion {
+	minDistance	20
+	maxDistance	100
+	volume		-2.5
+	sound/hl2/weapons/physcannon/energy_sing_explosion2.wav
+}
+
+hl2_npc_combineball_impact {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/weapons/physcannon/energy_bounce1.wav
+	sound/hl2/weapons/physcannon/energy_bounce2.wav
+}
+
+hl2_npc_combineball_killimpact {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/weapons/physcannon/energy_disintegrate4.wav
+	sound/hl2/weapons/physcannon/energy_disintegrate5.wav
+}
+
+hl2_weapon_crowbar_single {
+	minDistance	10
+	maxDistance	30
+	volume		-5.2
+	sound/hl2/weapons/iceaxe/iceaxe_swing1.wav
+}
+
+hl2_weapon_crowbar_melee_hit {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/physics/flesh/flesh_impact_bullet3.wav
+	sound/hl2/physics/flesh/flesh_impact_bullet4.wav
+	sound/hl2/physics/flesh/flesh_impact_bullet5.wav
+}
+
+hl2_weapon_crowbar_melee_hitworld {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/crowbar/crowbar_impact1.wav
+	sound/hl2/weapons/crowbar/crowbar_impact2.wav
+}
+
+hl2_weapon_crossbow_single {
+	minDistance	10
+	maxDistance	30
+	volume		-4.3
+	sound/hl2/weapons/crossbow/fire1.wav
+}
+
+hl2_weapon_crossbow_reload {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/crossbow/reload1.wav
+}
+
+hl2_weapon_crossbow_bolthitbody {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/crossbow/hitbod1.wav
+	sound/hl2/weapons/crossbow/hitbod2.wav
+}
+
+hl2_weapon_crossbow_bolthitworld {
+	minDistance	10
+	maxDistance	30
+	volume		-0.2
+	sound/hl2/weapons/crossbow/hit1.wav
+}
+
+hl2_weapon_crossbow_boltskewer {
+	minDistance	10
+	maxDistance	30
+	volume		-0.9
+	sound/hl2/weapons/crossbow/bolt_skewer1.wav
+}
+
+hl2_weapon_crossbow_boltelectrify {
+	minDistance	10
+	maxDistance	30
+	volume		-4.4
+	sound/hl2/weapons/crossbow/bolt_load1.wav
+	sound/hl2/weapons/crossbow/bolt_load2.wav
+}
+
+hl2_weapon_crossbow_boltfly {
+	minDistance	10
+	maxDistance	30
+	volume		-4.4
+	sound/hl2/weapons/crossbow/bolt_fly4.wav
+}
+
+hl2_weaponfrag_throw {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/slam/throw.wav
+}
+
+hl2_weaponfrag_roll {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/slam/throw.wav
+}
+
+hl2_grenade_blip {
+	minDistance	10
+	maxDistance	30
+	volume		-0.4
+	sound/hl2/weapons/grenade/tick1.wav
+}
+
+hl2_basegrenade_explode {
+	minDistance	20
+	maxDistance	100
+	volume		-6.9
+	sound/hl2/weapons/debris1.wav
+	sound/hl2/weapons/debris2.wav
+	sound/hl2/weapons/debris3.wav
+}
+
+hl2_baseexplosioneffect_sound {
+	minDistance	20
+	maxDistance	100
+	volume		0.0
+	sound/hl2/weapons/explode3.wav
+	sound/hl2/weapons/explode4.wav
+	sound/hl2/weapons/explode5.wav
+}
+
+hl2_weapon_rpg_single {
+	minDistance	10
+	maxDistance	30
+	volume		-5.2
+	sound/hl2/weapons/rpg/rocketfire1.wav
+}
+
+hl2_weapon_rpg_laseron {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/sniper/sniper_zoomin.wav
+}
+
+hl2_weapon_rpg_laseroff {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/weapons/sniper/sniper_zoomout.wav
+}
+
+hl2_missile_ignite {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/weapons/rpg/rocket1.wav
+}
+
+hl2_missile_accelerate {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/weapons/rpg/rocket1.wav
+}
+
+hl2_weapon_physcannon_launch {
+	minDistance	10
+	maxDistance	30
+	volume		-2.4
+	sound/hl2/weapons/physcannon/superphys_launch1.wav
+	sound/hl2/weapons/physcannon/superphys_launch2.wav
+	sound/hl2/weapons/physcannon/superphys_launch4.wav
+}
+
+hl2_weapon_physcannon_pickup {
+	minDistance	10
+	maxDistance	30
+	volume		-4.2
+	sound/hl2/weapons/physcannon/physcannon_pickup.wav
+}
+
+hl2_weapon_physcannon_drop {
+	minDistance	10
+	maxDistance	30
+	volume		-4.2
+	sound/hl2/weapons/physcannon/physcannon_drop.wav
+}
+
+hl2_weapon_physcannon_dryfire {
+	minDistance	10
+	maxDistance	30
+	volume		-4.2
+	sound/hl2/weapons/physcannon/physcannon_dryfire.wav
+}
+
+hl2_weapon_physcannon_holdsound {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/weapons/physcannon/hold_loop.wav
+}
+
+hl2_weapon_physcannon_openclaws {
+	minDistance	10
+	maxDistance	30
+	volume		-5.0
+	sound/hl2/weapons/physcannon/physcannon_claws_open.wav
+}
+
+hl2_weapon_physcannon_closeclaws {
+	minDistance	10
+	maxDistance	30
+	volume		-5.0
+	sound/hl2/weapons/physcannon/physcannon_claws_close.wav
+}
+
+hl2_weapon_physcannon_tooheavy {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/weapons/physcannon/physcannon_tooheavy.wav
+}
+
+hl2_weapon_physcannon_charge {
+	minDistance	10
+	maxDistance	30
+	volume		-4.2
+	sound/hl2/weapons/physcannon/physcannon_charge.wav
+}

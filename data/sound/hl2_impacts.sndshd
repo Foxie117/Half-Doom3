@@ -1,0 +1,91 @@
+// Half-Life 2 sounds from scripts/*sounds*.txt, built by tools/port_sounds.py
+
+hl2_solidmetal_impacthard {
+	minDistance	10
+	maxDistance	30
+	volume		-8.0
+	sound/hl2/physics/metal/metal_solid_impact_hard1.wav
+	sound/hl2/physics/metal/metal_solid_impact_hard4.wav
+	sound/hl2/physics/metal/metal_solid_impact_hard5.wav
+}
+
+hl2_concrete_impacthard {
+	minDistance	10
+	maxDistance	30
+	volume		-4.4
+	sound/hl2/physics/concrete/concrete_impact_hard1.wav
+	sound/hl2/physics/concrete/concrete_impact_hard2.wav
+	sound/hl2/physics/concrete/concrete_impact_hard3.wav
+}
+
+hl2_flesh_impacthard {
+	minDistance	10
+	maxDistance	30
+	volume		-1.9
+	sound/hl2/physics/body/body_medium_impact_hard1.wav
+	sound/hl2/physics/body/body_medium_impact_hard2.wav
+	sound/hl2/physics/body/body_medium_impact_hard3.wav
+	sound/hl2/physics/body/body_medium_impact_hard4.wav
+	sound/hl2/physics/body/body_medium_impact_hard5.wav
+	sound/hl2/physics/body/body_medium_impact_hard6.wav
+}
+
+hl2_wood_impacthard {
+	minDistance	10
+	maxDistance	30
+	volume		-4.4
+	sound/hl2/physics/wood/wood_box_impact_hard1.wav
+	sound/hl2/physics/wood/wood_box_impact_hard2.wav
+	sound/hl2/physics/wood/wood_box_impact_hard3.wav
+}
+
+hl2_cardboard_impacthard {
+	minDistance	10
+	maxDistance	30
+	volume		-1.9
+	sound/hl2/physics/cardboard/cardboard_box_impact_hard1.wav
+	sound/hl2/physics/cardboard/cardboard_box_impact_hard2.wav
+	sound/hl2/physics/cardboard/cardboard_box_impact_hard3.wav
+	sound/hl2/physics/cardboard/cardboard_box_impact_hard4.wav
+	sound/hl2/physics/cardboard/cardboard_box_impact_hard5.wav
+	sound/hl2/physics/cardboard/cardboard_box_impact_hard6.wav
+	sound/hl2/physics/cardboard/cardboard_box_impact_hard7.wav
+}
+
+hl2_glass_impacthard {
+	minDistance	10
+	maxDistance	30
+	volume		-6.0
+	sound/hl2/physics/glass/glass_sheet_impact_hard1.wav
+	sound/hl2/physics/glass/glass_sheet_impact_hard2.wav
+	sound/hl2/physics/glass/glass_sheet_impact_hard3.wav
+}
+
+hl2_plastic_box_impacthard {
+	minDistance	10
+	maxDistance	30
+	volume		-1.9
+	sound/hl2/physics/plastic/plastic_box_impact_hard1.wav
+	sound/hl2/physics/plastic/plastic_box_impact_hard2.wav
+	sound/hl2/physics/plastic/plastic_box_impact_hard3.wav
+	sound/hl2/physics/plastic/plastic_box_impact_hard4.wav
+}
+
+hl2_water_bulletimpact {
+	minDistance	10
+	maxDistance	30
+	volume		-3.1
+	sound/hl2/player/footsteps/slosh1.wav
+	sound/hl2/player/footsteps/slosh3.wav
+	sound/hl2/player/footsteps/slosh2.wav
+	sound/hl2/player/footsteps/slosh4.wav
+}
+
+hl2_default_impacthard {
+	minDistance	10
+	maxDistance	30
+	volume		-4.4
+	sound/hl2/physics/plastic/plastic_box_impact_hard1.wav
+	sound/hl2/physics/plastic/plastic_box_impact_hard2.wav
+	sound/hl2/physics/plastic/plastic_box_impact_hard3.wav
+}

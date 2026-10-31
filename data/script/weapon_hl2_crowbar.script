@@ -1,0 +1,104 @@
+/***********************************************************************
+
+weapon_hl2_crowbar.script: Half-Life 2 crowbar, after CBaseHLBludgeonWeapon::Swing / CWeaponCrowbar
+HL2's code, weapon_crowbar.cpp)
+
+- every swing plays Weapon_Crowbar.Single and can follow the last one after "fire_rate" (CROWBAR_REFIRE 0.4)
+- the hit is traced at once (melee(), "melee_distance" 75 = CROWBAR_RANGE): hit -> a hitcenter anim and the
+  hit sound from damage_hl2_crowbar, miss -> a misscenter anim
+- holding attack keeps swinging
+
+***********************************************************************/
+
+object weapon_hl2_crowbar : weapon_base {
+	float		fireRate;
+	float		nextAttack;
+	float		swing;
+
+	void		init();
+
+	void		Lower();
+	void		Raise();
+	void		Idle();
+	void		Swing();
+	void		ExitCinematic();
+	void		Log( string msg );
+};
+
+void weapon_hl2_crowbar::init() {
+	fireRate = getFloatKey( "fire_rate" );
+	nextAttack = 0;
+	swing = 0;
+	weaponState( "Raise", 0 );
+}
+
+void weapon_hl2_crowbar::Log( string msg ) {
+}
+
+void weapon_hl2_crowbar::Raise() {
+	weaponRising();
+	playAnim( ANIMCHANNEL_ALL, "raise" );
+	Log( "raise" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_crowbar::Lower() {
+	weaponLowering();
+	playAnim( ANIMCHANNEL_ALL, "putaway" );
+	waitUntil( animDone( ANIMCHANNEL_ALL, 0 ) );
+	weaponHolstered();
+	waitUntil( WEAPON_RAISEWEAPON );
+	weaponState( "Raise", 0 );
+}
+
+void weapon_hl2_crowbar::Idle() {
+	boolean idling;
+
+	weaponReady();
+	idling = false;
+	while( 1 ) {
+		if ( !idling && animDone( ANIMCHANNEL_ALL, 0 ) ) {
+			playCycle( ANIMCHANNEL_ALL, "idle" );
+			idling = true;
+		}
+		if ( WEAPON_LOWERWEAPON ) {
+			weaponState( "Lower", 4 );
+		}
+		if ( WEAPON_ATTACK && nextAttack <= sys.getTime() ) {
+			weaponState( "Swing", 0 );
+		}
+		waitFrame();
+	}
+}
+
+void weapon_hl2_crowbar::Swing() {
+	float hit;
+	string anim;
+
+	nextAttack = sys.getTime() + fireRate;
+	startSound( "snd_swing", SND_CHANNEL_WEAPON, false );
+	hit = melee();
+	// HL2 picks one of the sequences of the activity at random
+	swing = sys.random( 3 );
+	if ( hit ) {
+		anim = "hit1";
+		if ( swing >= 2 ) {
+			anim = "hit3";
+		} else if ( swing >= 1 ) {
+			anim = "hit2";
+		}
+	} else {
+		anim = "miss1";
+		if ( swing >= 1.5 ) {
+			anim = "miss2";
+		}
+	}
+	playAnim( ANIMCHANNEL_ALL, anim );
+	Log( "swing " + anim );
+	weaponState( "Idle", 0 );
+}
+
+void weapon_hl2_crowbar::ExitCinematic() {
+	weaponState( "Idle", 0 );
+}

@@ -1,0 +1,7 @@
+// D3HL2: skins of the HL2 view models
+
+// crossbow skin 1 (weapon_crossbow.cpp BOLT_SKIN_GLOW): the loaded bolt glows. v_crossbow.mdl's skin family
+// 1 puts "crossbow dirtmap_glow" (the same texture with a self-illuminated bolt) in place of "crossbow dirtmap"
+skin skins/hl2/crossbow_bolt_glow {
+	models/weapons/hl2/crossbow/crossbow_dirtmap	models/weapons/hl2/crossbow/crossbow_dirtmap_glow
+}
