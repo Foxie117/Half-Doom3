@@ -46,8 +46,10 @@ const float PM_AIRACCELERATE	= 1.0f;
 const float PM_WATERACCELERATE	= 4.0f;
 const float PM_FLYACCELERATE	= 8.0f;
 
-const float PM_FRICTION			= 6.0f;
+const float PM_FRICTION			= 4.0f;		// D3HL2: sv_friction
 const float PM_AIRFRICTION		= 0.0f;
+const float PM_HL2_AIRACCELERATE	= 10.0f;	// D3HL2: sv_airaccelerate
+const float PM_HL2_AIRSPEEDCAP	= 30.0f;	// D3HL2: the speed air control aims for, all that bunny hops live on
 const float PM_WATERFRICTION	= 1.0f;
 const float PM_FLYFRICTION		= 3.0f;
 const float PM_NOCLIPFRICTION	= 12.0f;
@@ -626,8 +628,13 @@ void idPhysics_Player::AirMove( void ) {
 	wishspeed = wishdir.Normalize();
 	wishspeed *= scale;
 
-	// not on ground, so little effect on velocity
-	idPhysics_Player::Accelerate( wishdir, wishspeed, PM_AIRACCELERATE );
+	// D3HL2: HL2's air control: the push is scaled by the full wish speed, the target capped low, so strafing
+	// while turning gains speed without limit
+	float aimSpeed = Min( wishspeed, PM_HL2_AIRSPEEDCAP );
+	float addSpeed = aimSpeed - current.velocity * wishdir;
+	if ( addSpeed > 0.0f ) {
+		current.velocity += Min( addSpeed, PM_HL2_AIRACCELERATE * wishspeed * frametime ) * wishdir;
+	}
 
 	// we may have a ground plane that is very steep, even
 	// though we don't have a groundentity
@@ -1204,6 +1211,22 @@ bool idPhysics_Player::CheckJump( void ) {
 	addVelocity *= idMath::Sqrt( addVelocity.Normalize() );
 	current.velocity += addVelocity;
 
+	// D3HL2: HL2's jump bonus: a share of the forward move, along the flat view, up to 1.5 x the speed (1.1 x
+	// sprinting). Over that the bonus turns negative, and its sign still follows the move key: jumping with the
+	// back key while above the limit pushes forward (the accelerated back hop)
+	idVec3 flatForward = viewForward - ( viewForward * gravityNormal ) * gravityNormal;
+	if ( flatForward.Normalize() > 0.0f ) {
+		const float share = hl2Sprinting ? 0.1f : 0.5f;
+		idVec3 flatVelocity = current.velocity - ( current.velocity * gravityNormal ) * gravityNormal;
+		float forwardMove = command.forwardmove / 127.0f * playerSpeed;
+		float bonus = idMath::Fabs( forwardMove ) * share;
+		float over = bonus + flatVelocity.Length() - playerSpeed * ( 1.0f + share );
+		if ( over > 0.0f ) {
+			bonus -= over;
+		}
+		current.velocity += flatForward * ( forwardMove < 0.0f ? -bonus : bonus );
+	}
+
 	return true;
 }
 
@@ -1510,6 +1533,7 @@ idPhysics_Player::idPhysics_Player( void ) {
 	framemsec = 0;
 	frametime = 0;
 	playerSpeed = 0;
+	hl2Sprinting = false;
 	viewForward.Zero();
 	viewRight.Zero();
 	walking = false;
@@ -1678,6 +1702,15 @@ idPhysics_Player::GetMaxStepHeight
 */
 float idPhysics_Player::GetMaxStepHeight( void ) const {
 	return maxStepHeight;
+}
+
+/*
+================
+idPhysics_Player::SetHL2Sprinting
+================
+*/
+void idPhysics_Player::SetHL2Sprinting( const bool sprinting ) {
+	hl2Sprinting = sprinting;
 }
 
 /*

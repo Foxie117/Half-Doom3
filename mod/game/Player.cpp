@@ -6005,6 +6005,7 @@ void idPlayer::AdjustSpeed( void ) {
 	}
 
 	physicsObj.SetSpeed( speed, pm_crouchspeed.GetFloat() );
+	physicsObj.SetHL2Sprinting( hl2Sprinting );
 }
 
 /*
