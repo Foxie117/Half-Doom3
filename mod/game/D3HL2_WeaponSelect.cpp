@@ -93,6 +93,12 @@ CHudWeaponSelection::SelectWeaponSlot, HUDTYPE_BUCKETS
 ===============
 */
 void idPlayer::HL2SelectSlot( int slot ) {
+	// before the suit on a no_Weapons map (Mars City) there's nothing to choose: any weapon key raises or lowers the
+	// fists, as Doom's SelectWeapon does there
+	if ( HL2NoWeapons() && weaponEnabled && !spectating && !gameLocal.inCinematic && health > 0 ) {
+		SelectWeapon( weapon_fists, false );
+		return;
+	}
 	if ( !HL2SelectionAllowed() || slot < 0 || slot >= HL2_SLOTS ) {
 		return;
 	}
@@ -100,7 +106,9 @@ void idPlayer::HL2SelectSlot( int slot ) {
 
 	int slotPos = 0;
 	int selPos;
-	if ( hl2SelOpen && HL2WeaponBucket( hl2SelWeapon, &selPos ) == slot ) {
+	// hud_fastswitch steps from the weapon in the hands, the menu from its own choice
+	const int from = hud_fastswitch.GetBool() ? idealWeapon : ( hl2SelOpen ? hl2SelWeapon : -1 );
+	if ( from >= 0 && HL2WeaponBucket( from, &selPos ) == slot ) {
 		slotPos = selPos + 1;
 	}
 	int w = HL2WeaponAt( slot, slotPos );
@@ -110,6 +118,10 @@ void idPlayer::HL2SelectSlot( int slot ) {
 	if ( w >= 0 ) {
 		hl2SelOpen = true;
 		hl2SelWeapon = w;
+		if ( hud_fastswitch.GetBool() ) {
+			HL2SelectionConfirm();
+			return;
+		}
 	}
 	HL2SelectionSound( "hl2_player_weaponselectionmoveslot" );
 }
@@ -127,7 +139,7 @@ void idPlayer::HL2CycleWeapon( int dir ) {
 	}
 	hl2SelTime = gameLocal.time;
 
-	int from = hl2SelOpen ? hl2SelWeapon : currentWeapon;
+	int from = hl2SelOpen ? hl2SelWeapon : ( hud_fastswitch.GetBool() ? idealWeapon : currentWeapon );
 	int fromPos = 0;
 	int fromSlot = HL2WeaponBucket( from, &fromPos );
 	int fromKey = fromSlot >= 0 ? fromSlot * 100 + fromPos : ( dir > 0 ? -1 : 100000 );
@@ -156,6 +168,10 @@ void idPlayer::HL2CycleWeapon( int dir ) {
 	if ( next >= 0 ) {
 		hl2SelOpen = true;
 		hl2SelWeapon = next;
+		if ( hud_fastswitch.GetBool() ) {
+			HL2SelectionConfirm();
+			return;
+		}
 		HL2SelectionSound( "hl2_player_weaponselectionmoveslot" );
 	}
 }
@@ -229,7 +245,7 @@ void idPlayer::UpdateHL2WeaponSelection( idUserInterface *_hud ) {
 
 	const float alpha = 128.0f / 255.0f * fade;		// m_flAlphaOverride (OpenWeaponSelectionMenu: 128)
 	const float selAlpha = fade;						// m_flSelectionAlphaOverride (255)
-	const float boxBg = 80.0f / 255.0f;					// SelectionBoxBg / SelectionEmptyBoxBg 0 0 0 80
+	const float boxBg = 140.0f / 255.0f;				// SelectionBoxBg 0 0 0 80; darker: on Doom's fires and flashes the boxes were lost
 	int selPos = 0;
 	const int active = HL2WeaponBucket( hl2SelWeapon, &selPos );
 

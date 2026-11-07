@@ -39,7 +39,7 @@ Windows SmartScreen may warn about the installer because it is not signed.
 
 ## Status
 
-**Version 0.8.0 beta.** Playable, not finished. See [Issues](../../issues) for what is missing or wrong.
+**Version 0.8.1 beta.** Playable, not finished. See [Issues](../../issues) for what is missing or wrong.
 
 - All HL2 weapons with their alternate fire, including the gravity gun, on HL2's models, sounds and numbers
 - HL2 HUD, weapon selector, crosshair, damage indicators, pickup history, console, main and pause menus

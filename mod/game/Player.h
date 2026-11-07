@@ -441,6 +441,7 @@ public:
 	void					HL2SuitDamage( const idDict &def, idEntity *inflictor, idEntity *attacker, int damage, int healthPrev );
 	float					HL2Sprint( void );
 	void					HL2Air( bool newAirless );
+	bool					HL2GiveAir( int percent );
 	void					HL2FlashlightToggle( void );
 	void					HL2UpdateFlashlight( void );
 	void					UpdateHL2Suit( void );

@@ -67,6 +67,7 @@ extern idCVar	g_hl2Armor;
 extern idCVar	g_hl2Suit;
 extern idCVar	g_hl2Chapters;
 extern idCVar	g_hl2WeaponSelect;
+extern idCVar	hud_fastswitch;
 extern idCVar	g_hl2ViewEffects;
 extern idCVar	g_hl2ViewModelLag;
 extern idCVar	g_hl2Movement;

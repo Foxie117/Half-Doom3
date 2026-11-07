@@ -361,7 +361,7 @@ void idPlayerView::AddBloodSpray( float duration ) {
 idPlayerView::HL2DamageIndicator
 
 D3HL2: CHudDamageIndicator::MsgFunc_Damage. toSource points from the player to what hurt him.
-Front hits of 25 points or less show nothing, as in HL2.
+Front hits of 25 points or less show both side streaks (HL2 shows nothing for them).
 ==============
 */
 void idPlayerView::HL2DamageIndicator( const idVec3 &toSource, int healthDamage, int armorDamage, bool drown ) {
@@ -398,7 +398,9 @@ void idPlayerView::HL2DamageIndicator( const idVec3 &toSource, int healthDamage,
 		hl2DmgStart[HL2DMG_LEFT] = now;
 	} else if ( angle >= 225.0f && angle <= 315.0f ) {
 		hl2DmgStart[HL2DMG_RIGHT] = now;
-	} else if ( angle >= 135.0f && angle <= 225.0f ) {
+	} else {
+		// HL2 shows nothing for a small hit from the front; Doom's monsters mostly hit for less than 25, and testers
+		// didn't see they were hurt: the front shows both streaks, as the back does
 		hl2DmgStart[HL2DMG_LEFT] = now;
 		hl2DmgStart[HL2DMG_RIGHT] = now;
 	}

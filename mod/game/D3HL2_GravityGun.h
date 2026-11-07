@@ -55,6 +55,7 @@ private:
 
 	idEntity *				FindTarget( idPlayer *player, trace_t &tr, float range ) const;
 	bool					CanPickup( idEntity *ent ) const;
+	static bool				IsItem( idEntity *ent );
 	static float			EntityMass( idEntity *ent );
 };
 

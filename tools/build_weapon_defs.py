@@ -17,6 +17,12 @@ import re
 import sys
 import zipfile
 
+# HL2's damage is made for Combine soldiers of 50 health; Doom's monsters have 100 (zombie) to 1000 or more. Testers
+# needed 25 pistol shots for an imp, so the player's weapons hit DOOM_SCALE times harder, blasts BLAST_SCALE times
+# (scale_damage, on every damage_hl2_ def in the weapon defs; the combine ball dissolves whatever it hits anyway)
+DOOM_SCALE = 2.5
+BLAST_SCALE = 1.5
+
 # shared bullet projectile, as projectile_hl2_buckshot in weapon_shotgun.def
 BULLET = '''
 entityDef damage_hl2_{name} {{
@@ -101,6 +107,7 @@ entityDef damage_hl2_crowbar {
 	"smoke_wound_flesh"	"bloodwound.smoke"
 	"kick_time"			"400"
 	"kick_amplitude"	"1"
+	"push"				"20000"		// as Doom's fists: testers missed objects flying from the hit (HL2's ImpactTrace force)
 	// the player's crowbar sounds like what it hits: HL2 surfaceproperties "impacthard" through UTIL_ImpactTrace
 	// (Weapon_Crowbar.Melee_Hit / HitWorld are the NPC sounds). Doom surface type -> HL2 surfaceprop.
 	"snd_hit"			"hl2_flesh_impacthard"
@@ -941,12 +948,37 @@ def build_soulcube(base, mod):
         f.write(text)
 
 
+def scale_damage(mod):
+    """DOOM_SCALE on the player's damage_hl2_ defs, BLAST_SCALE on those with a radius"""
+    def block(m):
+        text = m.group(0)
+        scale = BLAST_SCALE if re.search(r'"radius"', text) else DOOM_SCALE
+
+        def value(v):
+            n = float(v.group(2))
+            if n >= 1000:
+                return v.group(0)
+            note = ' x%g for Doom\'s monsters' % scale
+            # Doom reads damage as an integer
+            return '%s"%d"%s' % (v.group(1), round(n * scale), v.group(3) + note + ',' if v.group(3) else '\t\t//' + note)
+        return re.sub(r'("damage"\s+)"([\d.]+)"([ \t]*//)?', value, text, count=1)
+    for f in os.listdir(os.path.join(mod, 'def')):
+        if not f.startswith('weapon_'):
+            continue
+        p = os.path.join(mod, 'def', f)
+        text = open(p, encoding='latin1').read()
+        new = re.sub(r'entityDef\s+damage_hl2_\w+\s*\{.*?\n\}', block, text, flags=re.S)
+        if new != text:
+            open(p, 'w', encoding='latin1', newline='\n').write(new)
+
+
 def main(base, mod):
     shaders = sound_shaders(mod)
     for spec in WEAPONS:
         build_weapon(base, mod, spec, shaders)
     build_shotgun(base, mod)
     build_soulcube(base, mod)
+    scale_damage(mod)
     build_ammo(base, mod)
     build_player(base, mod)
     build_pickup_sounds(base, mod)

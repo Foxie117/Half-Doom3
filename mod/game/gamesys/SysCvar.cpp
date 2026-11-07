@@ -129,6 +129,7 @@ idCVar g_hl2HideHud(			"g_hl2HideHud",				"0",			CVAR_GAME | CVAR_BOOL, "D3HL2: 
 idCVar g_hl2ViewModelLag(		"g_hl2ViewModelLag",		"1",			CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "D3HL2: Half-Life 2 view model lag (CalcViewModelLag) instead of Doom's turning sway" );
 idCVar g_hl2ViewEffects(			"g_hl2ViewEffects",			"1",			CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "D3HL2: Half-Life 2 damage indicator instead of Doom's tunnel vision, blood blobs, double vision and armor flash" );
 idCVar g_hl2WeaponSelect(			"g_hl2WeaponSelect",		"1",			CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "D3HL2: Half-Life 2 weapon selection menu (keys 1-6, wheel, attack to pick)" );
+idCVar hud_fastswitch(			"hud_fastswitch",			"0",			CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "D3HL2: as HL2's: weapon keys and the wheel switch at once, no menu to confirm" );
 idCVar g_hl2Chapters(			"g_hl2Chapters",			"1",			CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "D3HL2: chapters reached (the New Game dialog lists 1..this; def/hl2_chapters.def)" );
 idCVar g_hl2Suit(					"g_hl2Suit",				"1",			CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "D3HL2: Half-Life 2 HEV suit: aux power, sprint, oxygen, flashlight, suit voice" );
 idCVar g_hl2Armor(					"g_hl2Armor",				"1",			CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "D3HL2: Half-Life 2 armor rules in single player (armor absorbs 80%)" );

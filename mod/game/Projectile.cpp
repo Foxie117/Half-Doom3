@@ -197,6 +197,12 @@ idEntity *idProjectile::GetOwner( void ) const {
 	return owner.GetEntity();
 }
 
+// D3HL2: the gravity gun takes a monster's shot: it no longer passes through that monster, and hurts it as the player's
+void idProjectile::HL2SetOwner( idEntity *newOwner ) {
+	owner = newOwner;
+	physicsObj.GetClipModel()->SetOwner( newOwner );
+}
+
 /*
 ================
 idProjectile::Create

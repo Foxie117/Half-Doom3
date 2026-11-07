@@ -3127,6 +3127,9 @@ bool idPlayer::Give( const char *statname, const char *value ) {
 		}
 
 	} else if ( !idStr::Icmp( statname, "air" ) ) {
+		if ( HL2SuitActive() ) {
+			return HL2GiveAir( atoi( value ) );		// D3HL2: Doom's air meter is always full here
+		}
 		if ( airTics >= pm_airTics.GetInteger() ) {
 			return false;
 		}
@@ -4327,8 +4330,8 @@ void idPlayer::UpdateWeapon( void ) {
 	}
 
 	// update weapon state, particles, dlights, etc
-	// D3HL2: the crossbow's own zoom hides the view model
-	weapon.GetEntity()->PresentWeapon( showWeaponViewModel && hl2ZoomFov <= 0.0f );
+	// D3HL2: a weapon zoom (crossbow) and the suit zoom hide the view model, hands and all, as in HL2
+	weapon.GetEntity()->PresentWeapon( showWeaponViewModel && hl2ZoomFov <= 0.0f && !hl2SuitZooming );
 }
 
 /*
@@ -6297,10 +6300,11 @@ void idPlayer::Move( void ) {
 
 	// set physics variables
 	if ( g_hl2Movement.GetBool() ) {
-		// D3HL2: HL2's numbers: sv_gravity 600 for Doom's 1066, a 21 unit jump (the duck jump adds 36), sv_stepsize 18
+		// D3HL2: HL2's numbers: sv_gravity 600 for Doom's 1066, sv_stepsize 18. The jump keeps Doom's height: HL2's 21 units
+		// can't reach ledges and crates Doom's maps were made for (testers got stuck); the duck jump adds 36 to it
 		physicsObj.SetGravity( gameLocal.GetGravity() * ( 600.0f / 1066.0f ) );
 		physicsObj.SetMaxStepHeight( 18.0f );
-		physicsObj.SetMaxJumpHeight( 21.0f );
+		physicsObj.SetMaxJumpHeight( pm_jumpheight.GetFloat() );
 	} else {
 		physicsObj.SetGravity( gameLocal.GetGravity() );
 		physicsObj.SetMaxStepHeight( pm_stepsize.GetFloat() );
@@ -7411,6 +7415,9 @@ float idPlayer::CalcFov( bool honorZoom ) {
 
 	if ( zoomFov.IsDone( gameLocal.time ) ) {
 		fov = ( honorZoom && usercmd.buttons & BUTTON_ZOOM ) && weapon.GetEntity() ? weapon.GetEntity()->GetZoomFov() : DefaultFov();
+		if ( honorZoom && hl2SuitZooming ) {
+			fov = 25.0f;			// D3HL2: the suit zoom holds after its 0.4 s, not the Doom weapon's zoom
+		}
 		if ( honorZoom && hl2ZoomFov > 0.0f ) {
 			fov = hl2ZoomFov;		// D3HL2
 		}

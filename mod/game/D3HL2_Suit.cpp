@@ -8,7 +8,7 @@
 // Oxygen: Doom's airless areas are HL2's underwater (CBasePlayer::WaterMove, HL2_DLL): the breather keeps the
 // player breathing while there is aux power, then AIRTIME 7 s, then DROWNING_DAMAGE 10 a second (armor does
 // not help); back in air the drowning damage comes back, 10 every 2 s for up to 5 ticks (itbd_DrownRecover).
-// Flashlight: the suit's (F, Doom's impulse 11), r_flashlightfov 45, r_flashlightfar 750.
+// Flashlight: the suit's (F, Doom's impulse 11), r_flashlightfov 45 (60 here), r_flashlightfar 750.
 // The suit itself (IsSuitEquipped): Doom 3 opens in Mars City in a T-shirt, so the player is given the HEV
 // with the first PDA (GivePDA -> HL2GiveSuit, item_suit's HEV_AAx bell); every other map starts with it.
 // It carries over level changes ("hl2_suit" in the persistent player info) and savegames. Without it, as in
@@ -283,6 +283,27 @@ float idPlayer::HL2Sprint( void ) {
 
 /*
 ===============
+idPlayer::HL2GiveAir
+
+Doom's air canister ("inv_air" percent): with the suit it fills aux power, which does the breathing; without it, a
+breath in the vacuum. Left lying when it can't help, as Doom leaves it with a full air meter
+===============
+*/
+bool idPlayer::HL2GiveAir( int percent ) {
+	if ( HL2HasSuit() ) {
+		if ( hl2AuxPower >= 100.0f ) {
+			return false;
+		}
+		hl2AuxPower = Min( 100.0f, hl2AuxPower + percent );
+	} else if ( !airless ) {
+		return false;
+	}
+	hl2AirFinished = gameLocal.time + HL2_AIRTIME;
+	return true;
+}
+
+/*
+===============
 idPlayer::HL2Air
 
 from UpdateAir: the breather and drowning, newAirless = Doom's vacuum test
@@ -355,9 +376,10 @@ void idPlayer::HL2UpdateFlashlight( void ) {
 		return;
 	}
 	if ( !hl2FlashlightLight.shader ) {
-		// projected light along the view: fov 45, 750 units
+		// projected light along the view, 750 units. HL2's fov is 45; Doom's flashlight5 image falls off well inside
+		// its frame and Doom's maps are darker, testers found it too narrow: 60
 		const float range = 750.0f;
-		const float half = range * idMath::Tan( DEG2RAD( 45.0f * 0.5f ) );
+		const float half = range * idMath::Tan( DEG2RAD( 60.0f * 0.5f ) );
 		hl2FlashlightLight.shader = declManager->FindMaterial( "lights/flashlight5" );
 		hl2FlashlightLight.pointLight = false;
 		hl2FlashlightLight.target.Set( range, 0.0f, 0.0f );

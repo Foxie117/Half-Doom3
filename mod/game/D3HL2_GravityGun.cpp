@@ -5,6 +5,8 @@
 #include "ai/AI.h"
 #include "Player.h"
 #include "Moveable.h"
+#include "Item.h"
+#include "Projectile.h"
 #include "AFEntity.h"
 #include "WorldSpawn.h"
 #include "Game_local.h"
@@ -63,6 +65,11 @@ bool idHL2GravityGun::CanPickup( idEntity *ent ) const {
 	return phys->IsType( idPhysics_RigidBody::Type ) || phys->IsType( idPhysics_AF::Type );
 }
 
+// D3HL2: Doom's pickups float in place with no rigid body; HL2's gun pulls its items in, so here they are taken
+bool idHL2GravityGun::IsItem( idEntity *ent ) {
+	return ent && ent->IsType( idItem::Type ) && !ent->IsHidden() && ent->GetPhysics()->GetContents() != 0;
+}
+
 // FindObjectTrace + FindObjectInCone: what the view points at within range, else the nearest object in the cone
 idEntity *idHL2GravityGun::FindTarget( idPlayer *player, trace_t &tr, float range ) const {
 	idVec3 start = player->firstPersonViewOrigin;
@@ -82,7 +89,7 @@ idEntity *idHL2GravityGun::FindTarget( idPlayer *player, trace_t &tr, float rang
 	box.ExpandSelf( PHYSCANNON_TRACELENGTH );
 	int n = gameLocal.clip.EntitiesTouchingBounds( box, -1, list, MAX_GENTITIES );
 	for ( int i = 0; i < n; i++ ) {
-		if ( !CanPickup( list[ i ] ) ) {
+		if ( !CanPickup( list[ i ] ) && !IsItem( list[ i ] ) ) {
 			continue;
 		}
 		idVec3 to = list[ i ]->GetPhysics()->GetAbsBounds().GetCenter() - start;
@@ -150,6 +157,9 @@ int idHL2GravityGun::Primary( idPlayer *player ) {
 	if ( !CanPickup( ent ) ) {
 		return PRIMARY_DRYFIRE;
 	}
+	if ( ent->IsType( idProjectile::Type ) ) {
+		static_cast<idProjectile *>( ent )->HL2SetOwner( player );
+	}
 
 	// PuntVPhysics: ApplyForceCenter( forward * 15000 ) + ApplyForceOffset( forward * min( mass, 250 ) * 600, hit )
 	if ( forward.z < 0.0f ) {
@@ -179,8 +189,15 @@ int idHL2GravityGun::Secondary( idPlayer *player ) {
 
 	trace_t tr;
 	idEntity *ent = FindTarget( player, tr, PHYSCANNON_TRACELENGTH * 4.0f );
+	if ( IsItem( ent ) ) {
+		// left lying when the player can't use it, as on touch
+		return static_cast<idItem *>( ent )->Pickup( player ) ? SECONDARY_PULLING : SECONDARY_NOTHING;
+	}
 	if ( !ent || !CanPickup( ent ) ) {
 		return SECONDARY_NOTHING;
+	}
+	if ( ent->IsType( idProjectile::Type ) ) {
+		static_cast<idProjectile *>( ent )->HL2SetOwner( player );
 	}
 	float mass = EntityMass( ent );
 	if ( mass > PHYSCANNON_MAXMASS ) {
