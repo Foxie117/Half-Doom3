@@ -97,6 +97,7 @@ protected:
 	float					thrust;
 	int						thrust_end;
 	float					damagePower;
+	float					hl2DamageScale;		// D3HL2: a monster shot caught by the player hits as the player's weapons (not saved)
 
 	renderLight_t			renderLight;
 	qhandle_t				lightDefHandle;				// handle to renderer light def

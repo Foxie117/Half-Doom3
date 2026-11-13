@@ -31,7 +31,10 @@ public:
 		SECONDARY_PULLING,
 		SECONDARY_PICKED_UP,
 		SECONDARY_DROPPED,
-		SECONDARY_TOO_HEAVY
+		SECONDARY_TOO_HEAVY,
+		SECONDARY_ITEM_PULLING,		// D3HL2: a Doom pickup flying in (the hold loop plays)
+		SECONDARY_ITEM_TAKEN,		// it reached the player and was taken
+		SECONDARY_ITEM_LEFT			// unused
 	};
 
 							idHL2GravityGun( void );
@@ -52,6 +55,8 @@ private:
 	int						heldBody;		// clip model / AF body id
 	float					holdDistance;
 	idVec3					effectPos;
+	idEntityPtr<idEntity>	pullItem;		// the pickup being pulled in (not saved: the pull ends with the button)
+	int						pullTime;		// last frame it was pulled
 
 	idEntity *				FindTarget( idPlayer *player, trace_t &tr, float range ) const;
 	bool					CanPickup( idEntity *ent ) const;

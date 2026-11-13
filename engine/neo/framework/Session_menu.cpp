@@ -227,8 +227,9 @@ void idSessionLocal::SetSaveGameGuiVars( void ) {
 			saved->ReadString( savedName );
 			fileSystem->CloseFile( saved );
 			if ( savedName != D3HL2_SAVE_NAME ) {
-				name = "^1" + name;
-				name.Replace( "\t", "\t^1" );
+				// "^:": a soft red (idlib/Str.cpp g_color_table[10]), ^1 was too bright
+				name = "^:" + name;
+				name.Replace( "\t", "\t^:" );
 			}
 		}
 		guiActive->SetStateString( va("loadgame_item_%i", i), name);
@@ -1442,6 +1443,7 @@ const char* idSessionLocal::MessageBox( msgBoxType_t type, const char *message, 
 	msgFireBack[ 1 ] = fire_no ? fire_no : "";
 	guiMsgRestore = guiActive;
 	guiActive = guiMsg;
+	guiMsg->SetStateFloat( "hl2_px", 480.0f / Max( renderSystem->GetScreenHeight(), 1 ) );	// D3HL2: the buttons' 1 px edges
 	guiMsg->SetCursor( 325, 290 );
 	guiActive->Activate( true, com_frameTime );
 	msgRunning = true;
@@ -1589,6 +1591,21 @@ idSessionLocal::HandleMsgCommands
 */
 void idSessionLocal::HandleMsgCommands( const char *menuCommand ) {
 	assert( guiActive == guiMsg );
+	// D3HL2: the HL2 msg.gui's buttons send "play <ui sound> ; mid": play the sounds, then act on the rest one by one
+	if ( idStr::FindChar( menuCommand, ' ' ) >= 0 ) {
+		idCmdArgs args( menuCommand, false );
+		for ( int icmd = 0; icmd < args.Argc() && guiActive == guiMsg; ) {
+			idStr cmd = args.Argv( icmd++ );
+			if ( !cmd.Icmp( "play" ) ) {
+				if ( icmd < args.Argc() ) {
+					sw->PlayShaderDirectly( args.Argv( icmd++ ) );
+				}
+			} else if ( cmd.Cmp( ";" ) ) {
+				HandleMsgCommands( cmd );
+			}
+		}
+		return;
+	}
 	// "stop" works even on first frame
 	if ( idStr::Icmp( menuCommand, "stop" ) == 0 ) {
 		// force hiding the current dialog

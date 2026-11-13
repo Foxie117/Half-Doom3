@@ -54,6 +54,9 @@ public:
 	void					GetAttributes( idDict &attributes );
 	virtual bool			GiveToPlayer( idPlayer *player );
 	virtual bool			Pickup( idPlayer *player );
+	// D3HL2: a rigid body for the gravity gun (pulled, punted, falling); back to a still pickup once at rest
+	void					HL2Physics( bool on );
+	bool					HL2Physical( void ) const { return hl2Body != NULL && GetPhysics() == hl2Body; }
 	virtual void			Think( void );
 	virtual void			Present();
 
@@ -76,6 +79,9 @@ private:
 	bool					spin;
 	bool					pulse;
 	bool					canPickUp;
+	idPhysics_RigidBody *	hl2Body;		// D3HL2: not saved (an item saved in flight comes back still)
+	idBounds				hl2StillBounds;	// its clip model before
+	int						hl2PhysicsTime;
 
 	// for item pulse effect
 	int						itemShellHandle;

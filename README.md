@@ -39,15 +39,17 @@ Windows SmartScreen may warn about the installer because it is not signed.
 
 ## Status
 
-**Version 0.8.1 beta.** Playable, not finished. See [Issues](../../issues) for what is missing or wrong.
+**Version 0.8.2 beta.** Playable, not finished. See [Issues](../../issues) for what is missing or wrong.
 
-- All HL2 weapons with their alternate fire, including the gravity gun, on HL2's models, sounds and numbers
+- All HL2 weapons with their alternate fire, including the gravity gun, on HL2's models, sounds and numbers;
+  the gravity gun pulls Doom's pickups in as physics objects and throws monster shots back
 - HL2 HUD, weapon selector, crosshair, damage indicators, pickup history, console, main and pause menus
 - HEV suit: aux power, sprint, flashlight, voice; HL2-style death and quick reload
 - HL2's movement, with a setting to switch back to Doom's
 - HL2's HEV arms as a model on Doom's fists, PDA and Soul Cube animations; Doom's arms and fists until the suit, crowbar with it
 - PDA redrawn in the look of the old Steam client
 - Fullscreen, windowed and borderless window display modes
+- Credits in the main menu
 - Doom 3's pickups in the world keep their look but give HL2 items; health stations stay Doom's
 
 Doom's monsters, levels and story are unchanged, and weapon balance against them is not tuned.

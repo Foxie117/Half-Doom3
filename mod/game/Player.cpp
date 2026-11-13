@@ -7547,14 +7547,27 @@ void idPlayer::HL2ViewModelLag( idVec3 &origin, const idMat3 &viewAxis ) {
 	}
 	hl2LastFacingTime = gameLocal.time;
 	idVec3 diff = forward - hl2LastFacing;
+	// HL2 lets a fast flick put the model up to 10 units aside; the short arms of the ported view models end in
+	// view then and it reads far stronger than HL2 (user 2026-11-13). A rubber band instead of a hard stop: the
+	// offset eases toward g_hl2ViewModelLagMax (tanh), and past half of it the model is drawn back to its place
+	// the faster the further it is out, even while the turn goes on
+	const float lagMax = Max( g_hl2ViewModelLagMax.GetFloat(), 0.01f );
 	if ( dt > 0.0f ) {
 		float speed = 5.0f;
 		float len = diff.Length();
 		if ( len > maxLag ) {
 			speed *= len / maxLag;
 		}
-		hl2LastFacing += diff * ( speed * dt );
+		float over = len * 5.0f / lagMax - 0.5f;
+		if ( over > 0.0f ) {
+			speed *= 1.0f + over * over * 4.0f;
+		}
+		hl2LastFacing += diff * Min( speed * dt, 1.0f );
 		hl2LastFacing.Normalize();
+	}
+	float lag = diff.Length() * 5.0f;
+	if ( lag > 0.0001f ) {
+		diff *= lagMax * tanhf( lag / lagMax ) / lag;
 	}
 	origin -= diff * 5.0f;
 
@@ -8999,6 +9012,24 @@ void idPlayer::HL2FistsThink( void ) {
 		inventory.weapons &= ~( 1 << hl2FistsOther );
 	}
 	const int suit = HL2HasSuit() ? 1 : 0;
+	// the weapon entity is set up at the map start with def_weapon0, the crowbar, and stays lowered on Mars City; the
+	// first weapon key raised it (Weapon_Combat raises the current weapon before switching): the crowbar flashed up before
+	// the fists (testers 2026-11-13). Before the suit the entity holds the fists, quietly swapped while lowered
+	// Spawn sets idealWeapon 0 on a no_Weapons map: that is the crowbar too, Weapon_Combat switched back to it every frame
+	if ( !suit && hl2FistsSuit == 0 && idealWeapon >= 0 && idealWeapon != weapon_fists &&
+		!idStr::Cmp( spawnArgs.GetString( va( "def_weapon%d", idealWeapon ) ), "weapon_fists" ) ) {
+		idealWeapon = weapon_fists;
+	}
+	if ( !suit && hl2FistsSuit == 0 && weapon.GetEntity() && currentWeapon >= 0 && currentWeapon != weapon_fists &&
+		!idStr::Cmp( spawnArgs.GetString( va( "def_weapon%d", currentWeapon ) ), "weapon_fists" ) ) {
+		currentWeapon = weapon_fists;
+		animPrefix = spawnArgs.GetString( va( "def_weapon%d", currentWeapon ) );
+		weapon.GetEntity()->GetWeaponDef( animPrefix, inventory.clip[ currentWeapon ] );
+		animPrefix.Strip( "weapon_" );
+		if ( hiddenWeapon ) {
+			weapon.GetEntity()->LowerWeapon();
+		}
+	}
 	if ( hl2FistsSuit == suit ) {
 		return;
 	}
@@ -9024,6 +9055,23 @@ void idPlayer::HL2FistsThink( void ) {
 			idealWeapon = weapon_fists;
 		}
 	}
+}
+
+/*
+===============
+idPlayer::ApplyImpulse
+
+D3HL2: Doom's monster bullets are rigid body projectiles (the shotgun zombie's pellets: mass 1 at 7200), each hit hands the
+player its collision impulse, 70 to 140 a pellet: with HL2's gravity of 600 a shotgun blast threw the player back, and up
+when ducked (testers 2026-11-13). In HL2 bullets don't push the player, so in HL2 movement projectiles hitting the player
+push nothing; the knockback of the damage def (explosions) stays
+===============
+*/
+void idPlayer::ApplyImpulse( idEntity *ent, int id, const idVec3 &point, const idVec3 &impulse ) {
+	if ( g_hl2Movement.GetBool() && !gameLocal.isMultiplayer && ent && ent->IsType( idProjectile::Type ) ) {
+		return;
+	}
+	idActor::ApplyImpulse( ent, id, point, impulse );
 }
 
 bool idPlayer::HL2NoWeapons( void ) const {

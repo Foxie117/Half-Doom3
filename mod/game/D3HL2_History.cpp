@@ -35,9 +35,11 @@ CHudHistoryResource::AddIconToHistory
 */
 void idPlayer::HL2HistoryAdd( int type, int id, int count, const char *text ) {
 	if ( type == HL2HIST_DENIED ) {
-		// a touch every frame: one row is enough
+		// a touch every frame: one row is enough, its time renewed as HL2 does (it stays lit while the player stands on
+		// the ammo; left to run out it faded and came back over and over, user 2026-11-13)
 		for ( int i = 0; i < HL2_HISTORY_SLOTS; i++ ) {
 			if ( hl2History[ i ].type == HL2HIST_DENIED && hl2History[ i ].id == id ) {
+				hl2History[ i ].until = gameLocal.time + HL2_HISTORY_TIME / 2;
 				return;
 			}
 		}

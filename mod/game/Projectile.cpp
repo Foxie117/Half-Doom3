@@ -83,6 +83,7 @@ idProjectile::idProjectile( void ) {
 	lightColor			= vec3_zero;
 	state				= SPAWNED;
 	damagePower			= 1.0f;
+	hl2DamageScale		= 1.0f;
 	memset( &projectileFlags, 0, sizeof( projectileFlags ) );
 	memset( &renderLight, 0, sizeof( renderLight ) );
 
@@ -199,6 +200,11 @@ idEntity *idProjectile::GetOwner( void ) const {
 
 // D3HL2: the gravity gun takes a monster's shot: it no longer passes through that monster, and hurts it as the player's
 void idProjectile::HL2SetOwner( idEntity *newOwner ) {
+	// the player's weapons do 2.5 times HL2's damage against Doom's monsters (tools/build_weapon_defs.py DOOM_SCALE):
+	// a monster's shot thrown back by the player does too, an imp's fireball (12) was hardly felt (user 2026-11-13)
+	if ( newOwner && newOwner->IsType( idPlayer::Type ) && !( owner.GetEntity() && owner.GetEntity()->IsType( idPlayer::Type ) ) ) {
+		hl2DamageScale = 2.5f;
+	}
 	owner = newOwner;
 	physicsObj.GetClipModel()->SetOwner( newOwner );
 }
@@ -585,6 +591,7 @@ bool idProjectile::Collide( const trace_t &collision, const idVec3 &velocity ) {
 		} else {
 			damageScale = 1.0f;
 		}
+		damageScale *= hl2DamageScale;		// D3HL2
 
 		// if the projectile owner is a player
 		if ( owner.GetEntity() && owner.GetEntity()->IsType( idPlayer::Type ) ) {
@@ -765,7 +772,7 @@ idProjectile::Event_RadiusDamage
 void idProjectile::Event_RadiusDamage( idEntity *ignore ) {
 	const char *splash_damage = spawnArgs.GetString( "def_splash_damage" );
 	if ( splash_damage[0] != '\0' ) {
-		gameLocal.RadiusDamage( physicsObj.GetOrigin(), this, owner.GetEntity(), ignore, this, splash_damage, damagePower );
+		gameLocal.RadiusDamage( physicsObj.GetOrigin(), this, owner.GetEntity(), ignore, this, splash_damage, damagePower * hl2DamageScale );
 	}
 }
 

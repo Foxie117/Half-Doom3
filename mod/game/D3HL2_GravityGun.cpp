@@ -30,6 +30,7 @@ idHL2GravityGun::idHL2GravityGun( void ) {
 	heldBody = 0;
 	holdDistance = 0.0f;
 	effectPos.Zero();
+	pullTime = 0;
 }
 
 void idHL2GravityGun::Save( idSaveGame *savefile ) const {
@@ -86,14 +87,16 @@ idEntity *idHL2GravityGun::FindTarget( idPlayer *player, trace_t &tr, float rang
 	float bestDot = PHYSCANNON_CONE;
 	idEntity *list[ MAX_GENTITIES ];
 	idBounds box( start );
-	box.ExpandSelf( PHYSCANNON_TRACELENGTH );
+	// FindObjectInCone searches as far as the trace (4x for the pull): at 250 Doom's pickups, which the trace can't hit
+	// (trigger contents), were out of the pull's reach (testers 2026-11-13)
+	box.ExpandSelf( range );
 	int n = gameLocal.clip.EntitiesTouchingBounds( box, -1, list, MAX_GENTITIES );
 	for ( int i = 0; i < n; i++ ) {
 		if ( !CanPickup( list[ i ] ) && !IsItem( list[ i ] ) ) {
 			continue;
 		}
 		idVec3 to = list[ i ]->GetPhysics()->GetAbsBounds().GetCenter() - start;
-		if ( to.Normalize() > PHYSCANNON_TRACELENGTH ) {
+		if ( to.Normalize() > range ) {
 			continue;
 		}
 		float dot = to * forward;
@@ -154,6 +157,9 @@ int idHL2GravityGun::Primary( idPlayer *player ) {
 		ent->Damage( player, player, forward, "damage_hl2_physcannon_punt", 1.0f, INVALID_JOINT );
 		return PRIMARY_PUNTED;
 	}
+	if ( IsItem( ent ) ) {
+		static_cast<idItem *>( ent )->HL2Physics( true );		// D3HL2: Doom's pickups are punted too
+	}
 	if ( !CanPickup( ent ) ) {
 		return PRIMARY_DRYFIRE;
 	}
@@ -189,9 +195,35 @@ int idHL2GravityGun::Secondary( idPlayer *player ) {
 
 	trace_t tr;
 	idEntity *ent = FindTarget( player, tr, PHYSCANNON_TRACELENGTH * 4.0f );
+	// the item being pulled stays the target while the button is held, wherever the view turns
+	if ( pullItem.GetEntity() && gameLocal.time - pullTime <= 250 && IsItem( pullItem.GetEntity() ) ) {
+		ent = pullItem.GetEntity();
+	}
 	if ( IsItem( ent ) ) {
-		// left lying when the player can't use it, as on touch
-		return static_cast<idItem *>( ent )->Pickup( player ) ? SECONDARY_PULLING : SECONDARY_NOTHING;
+		// a Doom pickup gets a rigid body (idItem::HL2Physics) and is dragged in as an object, around and off what
+		// it lies on, until it touches the player and is taken (testers 2026-11-13: flown in by hand it stopped
+		// short, and nothing came from a ledge); one the player can't use is then held as any object
+		idItem *item = static_cast<idItem *>( ent );
+		item->HL2Physics( true );
+		idPhysics *phys = item->GetPhysics();
+		const idBounds &playerBounds = player->GetPhysics()->GetAbsBounds();
+		if ( playerBounds.Expand( 24.0f ).IntersectsBounds( phys->GetAbsBounds() ) ) {
+			pullItem = NULL;
+			if ( item->Pickup( player ) ) {
+				return SECONDARY_ITEM_TAKEN;
+			}
+			// not needed (full health, full ammo): caught as any object below
+		} else if ( phys->IsType( idPhysics_RigidBody::Type ) ) {
+			// at the player's middle, speeding up to 900: HL2's pull of 4000 on a few kilograms
+			idVec3 dir = playerBounds.GetCenter() - phys->GetAbsBounds().GetCenter();
+			dir.Normalize();
+			float speed = Max( phys->GetLinearVelocity() * dir, 150.0f );
+			phys->SetLinearVelocity( dir * Min( speed + 3000.0f * MS2SEC( gameLocal.msec ), 900.0f ) );
+			phys->Activate();
+			pullItem = item;
+			pullTime = gameLocal.time;
+			return SECONDARY_ITEM_PULLING;
+		}
 	}
 	if ( !ent || !CanPickup( ent ) ) {
 		return SECONDARY_NOTHING;
@@ -244,6 +276,9 @@ void idHL2GravityGun::Update( idPlayer *player ) {
 	idEntity *ent = held.GetEntity();
 	if ( !ent ) {
 		return;
+	}
+	if ( IsItem( ent ) ) {
+		static_cast<idItem *>( ent )->HL2Physics( true );		// held: it must not go still at rest
 	}
 	if ( player->health <= 0 || ( ent->IsType( idAI::Type ) && static_cast<idAI *>( ent )->health > 0 ) ) {
 		Drop();

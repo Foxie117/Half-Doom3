@@ -76,6 +76,8 @@ idItem::idItem() {
 	orgOrigin.Zero();
 	canPickUp = true;
 	fl.networkSync = true;
+	hl2Body = NULL;
+	hl2PhysicsTime = 0;
 }
 
 /*
@@ -87,6 +89,63 @@ idItem::~idItem() {
 	// remove the highlight shell
 	if ( itemShellHandle != -1 ) {
 		gameRenderWorld->FreeEntityDef( itemShellHandle );
+	}
+	if ( hl2Body ) {
+		if ( GetPhysics() == hl2Body ) {
+			SetPhysics( NULL );
+		}
+		delete hl2Body;
+	}
+}
+
+/*
+================
+idItem::HL2Physics
+
+D3HL2: Doom's placed pickups have no rigid body, so the gravity gun could only fly them in by hand (user 2026-11-13: not
+as HL2, nothing from a ledge or a corner). While pulled, punted or falling the item is a box of its model's size with
+idMoveableItem's settings, and still a trigger: the player takes it on touch. At rest it goes back to a still pickup
+where it lies. Nothing of this is saved: an item saved in flight comes back still at its old place
+================
+*/
+void idItem::HL2Physics( bool on ) {
+	if ( on == HL2Physical() ) {
+		return;
+	}
+	idVec3 org = GetPhysics()->GetOrigin();
+	idMat3 axis = GetPhysics()->GetAxis();
+	if ( on ) {
+		idBounds box = renderEntity.bounds;
+		if ( box.IsCleared() || box.GetVolume() < 8.0f ) {
+			box = GetPhysics()->GetBounds();
+		}
+		hl2StillBounds = GetPhysics()->GetBounds();
+		if ( !hl2Body ) {
+			hl2Body = new idPhysics_RigidBody;
+		}
+		hl2Body->SetSelf( this );
+		hl2Body->SetClipModel( new idClipModel( idTraceModel( box ) ), 1.0f );
+		hl2Body->SetMass( 40.0f );			// 4 kg (the gravity gun's 10 per kg)
+		hl2Body->SetOrigin( org );
+		hl2Body->SetAxis( axis );
+		hl2Body->SetBouncyness( 0.3f );
+		hl2Body->SetFriction( 0.6f, 0.6f, 0.3f );
+		hl2Body->SetGravity( gameLocal.GetGravity() );
+		hl2Body->SetContents( IsHidden() ? 0 : ( CONTENTS_RENDERMODEL | CONTENTS_TRIGGER ) );
+		hl2Body->SetClipMask( MASK_SOLID | CONTENTS_MOVEABLECLIP );
+		SetPhysics( hl2Body );			// drops the still clip model
+		hl2PhysicsTime = gameLocal.time;
+		BecomeActive( TH_PHYSICS );
+	} else {
+		hl2Body->UnlinkClip();
+		SetPhysics( NULL );
+		GetPhysics()->SetClipModel( new idClipModel( idTraceModel( hl2StillBounds ) ), 1.0f );
+		GetPhysics()->SetOrigin( org );
+		GetPhysics()->SetAxis( axis );
+		GetPhysics()->SetContents( IsHidden() ? 0 : CONTENTS_TRIGGER );
+		orgOrigin = org;
+		BecomeInactive( TH_PHYSICS );
+		UpdateVisuals();
 	}
 }
 
@@ -218,8 +277,17 @@ idItem::Think
 ================
 */
 void idItem::Think( void ) {
+	if ( HL2Physical() ) {
+		RunPhysics();
+		// still again once it has lain at rest a moment
+		if ( !hl2Body->IsAtRest() ) {
+			hl2PhysicsTime = gameLocal.time;
+		} else if ( gameLocal.time - hl2PhysicsTime > 500 ) {
+			HL2Physics( false );
+		}
+	}
 	if ( thinkFlags & TH_THINK ) {
-		if ( spin ) {
+		if ( spin && !HL2Physical() ) {
 			idAngles	ang;
 			idVec3		org;
 
@@ -363,6 +431,7 @@ bool idItem::Pickup( idPlayer *player ) {
 	if ( !GiveToPlayer( player ) ) {
 		return false;
 	}
+	HL2Physics( false );		// D3HL2
 
 	if ( gameLocal.isServer ) {
 		ServerSendEvent( EVENT_PICKUP, NULL, false, -1 );

@@ -119,10 +119,28 @@ void weapon_hl2_physcannon::Primary() {
 void weapon_hl2_physcannon::Secondary() {
 	float result;
 	boolean warned;
+	boolean pullingItem;
 
 	warned = false;
+	pullingItem = false;
 	while( WEAPON_ATTACK2 ) {
 		result = hl2PhysSecondary();
+		// a Doom pickup flying in: the pickup sound as it is caught, the hold loop while it comes
+		if ( result == 5 && !pullingItem ) {
+			startSound( "snd_pickup", SND_CHANNEL_ITEM, false );
+			playCycle( ANIMCHANNEL_ALL, "hold" );
+			startSound( "snd_hold", SND_CHANNEL_BODY, false );
+			pullingItem = true;
+			Log( "pull item" );
+		}
+		if ( result == 6 || result == 7 ) {
+			// taken (its own pickup sound plays), or put down at the feet when it isn't needed
+			if ( result == 7 ) {
+				startSound( "snd_drop", SND_CHANNEL_ITEM, false );
+			}
+			Log( "item arrived" );
+			break;
+		}
 		if ( result == 2 ) {
 			startSound( "snd_pickup", SND_CHANNEL_ITEM, false );
 			Log( "pickup" );

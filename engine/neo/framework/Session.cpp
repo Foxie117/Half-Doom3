@@ -2111,7 +2111,7 @@ bool idSessionLocal::LoadGame( const char *saveName ) {
 	// if this isn't a savegame for the correct game, abort loadgame
 	if ( gamename != D3HL2_SAVE_NAME ) {
 		common->Warning( "Attempted to load an invalid savegame: %s", in.c_str() );
-		MessageBox( MSG_OK, "This save was made by an older version of the game and can't be loaded.", "Half Doom 3", true );
+		MessageBox( MSG_OK, "This saved game was made by an older version of Half Doom 3 and can't be loaded.", "LOAD GAME", true );
 
 		loadingSaveGame = false;
 		fileSystem->CloseFile( savegameFile );
@@ -2518,22 +2518,24 @@ void idSessionLocal::Draw() {
 		guiTest->Redraw( com_frameTime );
 	} else if ( guiActive && !guiActive->State().GetBool( "gameDraw" ) ) {
 
-		// draw the frozen gui in the background
-		if ( guiActive == guiMsg && guiMsgRestore ) {
-			guiMsgRestore->Redraw( com_frameTime );
-		}
-
 		// draw the menus full screen
 		if ( guiActive == guiTakeNotes && !com_skipGameDraw.GetBool() ) {
 			game->Draw( GetLocalClientNum() );
 		}
-		// D3HL2: the pause menu over the frozen game, as HL2's (the menu GUI sets "drawGame")
-		if ( guiActive == guiMainMenu && mapSpawned && game && !com_skipGameDraw.GetBool() &&
-			guiActive->State().GetBool( "drawGame" ) && GetLocalClientNum() >= 0 ) {
+		// D3HL2: the pause menu over the frozen game, as HL2's (the menu GUI sets "drawGame"); also under a message
+		// box over the pause menu (it went black behind the box)
+		idUserInterface *menu = ( guiActive == guiMsg && guiMsgRestore ) ? guiMsgRestore : guiActive;
+		if ( menu == guiMainMenu && mapSpawned && game && !com_skipGameDraw.GetBool() &&
+			menu->State().GetBool( "drawGame" ) && GetLocalClientNum() >= 0 ) {
 			// D3HL2: no HUD behind the pause menu
 			cvarSystem->SetCVarBool( "g_hl2HideHud", true );
 			game->Draw( GetLocalClientNum() );
 			cvarSystem->SetCVarBool( "g_hl2HideHud", false );
+		}
+
+		// draw the frozen gui in the background
+		if ( guiActive == guiMsg && guiMsgRestore ) {
+			guiMsgRestore->Redraw( com_frameTime );
 		}
 
 		guiActive->Redraw( com_frameTime );

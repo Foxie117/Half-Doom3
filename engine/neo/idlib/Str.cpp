@@ -58,7 +58,7 @@ idVec4	g_color_table[16] =
 	idVec4(1.0f, 1.0f, 1.0f, 1.0f), // S_COLOR_WHITE
 	idVec4(0.5f, 0.5f, 0.5f, 1.0f), // S_COLOR_GRAY
 	idVec4(0.0f, 0.0f, 0.0f, 1.0f), // S_COLOR_BLACK
-	idVec4(0.0f, 0.0f, 0.0f, 1.0f),
+	idVec4(0.86f, 0.47f, 0.43f, 1.0f), // D3HL2 "^:": a soft red (old saves in Load Game; ^1 is too bright)
 	idVec4(0.0f, 0.0f, 0.0f, 1.0f),
 	idVec4(0.0f, 0.0f, 0.0f, 1.0f),
 	idVec4(0.0f, 0.0f, 0.0f, 1.0f),

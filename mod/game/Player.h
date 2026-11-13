@@ -687,6 +687,7 @@ private:
 	void					HL2ViewModelLag( idVec3 &origin, const idMat3 &viewAxis );
 	void					HL2ViewModelBob( idVec3 &origin, idAngles &angles, const idMat3 &viewAxis );
 	bool					HL2NoWeapons( void ) const;
+	virtual void			ApplyImpulse( idEntity *ent, int id, const idVec3 &point, const idVec3 &impulse );
 	void					HL2AdmireThink( void );
 	void					HL2FistsThink( void );
 	int						hl2FistsSuit;		// not saved

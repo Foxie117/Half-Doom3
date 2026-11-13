@@ -185,17 +185,19 @@ def button(name, x, y, w, h, label, actions, visible=None, px=17):
              kids=[bevel(name + 'Bev', w, h)])
 
 
-def frame(name, w, h, title, visible, kids, close_actions):
+def frame(name, w, h, title, visible, kids, close_actions, closable=True):
     """an HL2 Frame centred on the screen: translucent grey, bold title, close box. The 640 units span the 4:3
-    middle of the screen (960 px at 720p): centred on the virtual centre 320, 240"""
+    middle of the screen (960 px at 720p): centred on the virtual centre 320, 240. A title "gui::..." is the
+    gui state, shown as it is"""
+    close = W(name + 'Close', rect(w - 20, 8, 12, 12), 'background\t"%s/close"' % ASSETS,
+              'matcolor\t' + DULL,
+              ev('onMouseEnter', 'set "%sClose::matcolor" "1 1 1 1" ;' % name),
+              ev('onMouseExit', 'set "%sClose::matcolor" "%s" ;' % (name, DULL.replace(',', ''))),
+              ev('onAction', click(), *close_actions)) if closable else None
     return W(name, 'rect\t\t%g, %g, %s, %s' % (320 - w * U / 2, 240 - h * U / 2, u(w), u(h)),
              'backcolor\t' + FRAME_BG, 'visible\t' + visible, 'cstAnchor\t4',
-             kids=[text(name + 'Title', 15, 9, w - 60, 16, title.upper(), px=13, bold=True, color=WHITE),
-                   W(name + 'Close', rect(w - 20, 8, 12, 12), 'background\t"%s/close"' % ASSETS,
-                     'matcolor\t' + DULL,
-                     ev('onMouseEnter', 'set "%sClose::matcolor" "1 1 1 1" ;' % name),
-                     ev('onMouseExit', 'set "%sClose::matcolor" "%s" ;' % (name, DULL.replace(',', ''))),
-                     ev('onAction', click(), *close_actions))] + list(kids))
+             kids=[text(name + 'Title', 15, 9, w - 60, 16, title if title.startswith('gui::') else title.upper(),
+                        px=13, bold=True, color=WHITE), close] + list(kids))
 
 
 def icon(name, x, y, w, h, image, color=WHITE, visible=None):
@@ -315,7 +317,26 @@ def line(name, x, y, w, color=BRIGHT):
 
 # --------------------------------------------------------------------------------------------- dialogs
 
-DIALOGS = ('newgame', 'load', 'save', 'options', 'quit', 'advanced', 'overwrite')
+DIALOGS = ('newgame', 'load', 'save', 'options', 'quit', 'advanced', 'overwrite', 'credits')
+
+# Credits (user 2026-11-13; HL2's menu has none, its credits roll at the end): who did what, then thanks and the legal
+# lines. Full notices stay in the README. Rows: (name, role) or (section heading, None) or ('', None) for a gap
+CREDITS = [
+    ('HALF DOOM 3', None),
+    ('Foxie117', 'Lead development, token burner'),
+    ('Rikeros', 'Idea, testing'),
+    ('AkaiHan', 'Testing'),
+    ('', None),
+    ('MADE WITH', None),
+    ('dhewm3', 'Daniel Gibson and contributors (GPL)'),
+    ('Claude Code', 'Anthropic: code written with it'),
+    ('', None),
+    ('LEGAL', None),
+    ('DOOM 3 (c) id Software LLC, a ZeniMax Media company.', ''),
+    ('Half-Life 2 (c) Valve Corporation.', ''),
+    ('A free fan project, not made or endorsed by them.', ''),
+    ('Built from your own copies of DOOM 3 and Half-Life 2.', ''),
+]
 
 
 def open_dialog(which, *extra):
@@ -335,6 +356,7 @@ def main_menu():
              ('Options', 'OPTIONS', open_dialog('options', 'set "gui::opt_tab" "0" ;', 'set "gui::opt_dirty" "0" ;',
                                                 'set "gui::opt_skill" "gui::skill" ;',
                                                 'set "cmd" "cvarGroup read hl2opt" ;'), 'all'),
+             ('Credits', 'CREDITS', open_dialog('credits'), 'all'),
              ('Quit', 'QUIT', open_dialog('quit'), 'all')]
     n_in = len(items)
     n_main = sum(1 for i in items if i[3] == 'all')
@@ -472,6 +494,26 @@ def overwrite_dialog():
                                                                    'set "cmd" "saveGame 1" ;']),
             button('OWNo', w - 86, h - 36, 72, 24, 'Cancel', ['set "gui::dlg_overwrite" "0" ;'])]
     return frame('DlgOverwrite', w, h, 'Save Game', '"gui::dlg_overwrite"', kids, ['set "gui::dlg_overwrite" "0" ;'])
+
+
+def credits_dialog():
+    """a Frame with the credits in a sunken box: names bold at the left, their part at the right; a section heading
+    bold white across; legal lines (role '') in the dull grey across"""
+    w, h, row = 480, 380, 19
+    rows = []
+    y = 8
+    for k, (name, role) in enumerate(CREDITS):
+        if role is None and name:
+            rows.append(text('CRHead%d' % k, 10, y, 440, 16, name, px=15, bold=True, color=WHITE))
+        elif role == '':
+            rows.append(text('CRLegal%d' % k, 10, y, 440, 16, name, px=15, color=DULL))
+        elif role:
+            rows.append(text('CRName%d' % k, 18, y, 120, 16, name, px=16, bold=True))
+            rows.append(text('CRRole%d' % k, 140, y, 300, 16, role, px=16))
+        y += row
+    kids = [sunken_box('CRBox', 14, 32, w - 28, h - 80, kids=rows),
+            button('CRClose', w - 86, h - 38, 72, 24, 'Close', close_dialogs())]
+    return frame('DlgCredits', w, h, 'Credits', '"gui::dlg_credits"', kids, close_dialogs())
 
 
 def quit_dialog():
@@ -761,7 +803,7 @@ def gui_text():
     # scaleto43 0: Doom's 4:3 menu mode clamps the cursor to the 4:3 middle (the items on the left were out of
     # reach) and the anchored windows switch it off while drawing, so the cursor was drawn away from where it
     # clicked; everything here is placed with cstAnchor instead (the Mars renderDef too: engine patch)
-    dialogs = [new_game_dialog(), load_dialog(), save_dialog(), overwrite_dialog(), quit_dialog(), options_dialog(),
+    dialogs = [new_game_dialog(), load_dialog(), save_dialog(), overwrite_dialog(), quit_dialog(), credits_dialog(), options_dialog(),
                advanced_dialog()]                  # first: options_dialog sets KB_MAX_SCROLL for wheel_scroll
     desktop = W('Desktop', 'rect\t\t0, 0, 640, 480', 'backcolor\t0, 0, 0, ("gui::inGame" == 0)', 'menugui\t\t1',
                 'scaleto43\t0',
@@ -781,6 +823,37 @@ def gui_text():
                 kids=backgrounds() + main_menu() + dialogs)
     return ('// D3HL2: built by tools/build_menu.py, Doom 3\'s main / pause menu in Half-Life 2\'s look\n'
             + desktop + '\n')
+
+
+def msg_gui_text():
+    """guis/msg.gui: the engine's message boxes (idSessionLocal::MessageBox: an old save, errors, wait notes) as an
+    HL2 QueryBox instead of Doom's blue box (user 2026-11-13). The engine sets title, message, mid / left / right
+    and their visible_ keys, visible_msgbox / visible_waitbox / visible_entry; the buttons answer "mid", "left",
+    "right" (HandleMsgCommands, D3HL2 patch: "play <sound> ;" before them). The CD key box is gone in dhewm3."""
+    w, h = 420, 150
+    yes_no = '("gui::visible_right" == 1)'
+    # the close box answers as Cancel / No where there is one, else as OK
+    close = ['if %s {' % yes_no, '\tset "cmd" "right" ;', '} else {', '\tset "cmd" "mid" ;', '}']
+    box = frame('MsgBox', w, h, 'gui::title', '("gui::visible_msgbox" == 1)', [
+        text('MsgText', 20, 36, w - 40, 58, 'gui::message', px=17, props=['noclip\t0']),
+        W('MsgEntry', rect(20, 76, w - 40, 21), 'visible\t("gui::visible_entry" == 1)', kids=[
+            sunken_box('MsgEntryBox', 0, 0, w - 40, 21),
+            W('MsgEntryEdit', rect(0, 0, w - 40, 21), 'text\t\t"gui::str_entry"', 'maxchars\t32',
+              'font\t\t"%s"' % FONT, 'textscale\t%s' % ts(17), 'textalignx\t%s' % u(4), 'textaligny\t%s' % u(1),
+              'forecolor\t' + OFF, ev('onEnter', 'set "cmd" "left" ;'), kind='editDef')]),
+        button('MsgMid', w - 86, h - 36, 72, 24, 'gui::mid', ['set "cmd" "mid" ;'], visible='("gui::visible_mid" == 1)'),
+        button('MsgLeft', w - 172, h - 36, 76, 24, 'gui::left', ['set "cmd" "left" ;'],
+               visible='("gui::visible_left" == 1)'),
+        button('MsgRight', w - 86, h - 36, 72, 24, 'gui::right', ['set "cmd" "right" ;'], visible=yes_no),
+    ], close)
+    wait = frame('WaitBox', w, 100, 'gui::title', '("gui::visible_waitbox" == 1)', [
+        text('WaitText', 20, 36, w - 40, 50, 'gui::message', px=17, props=['noclip\t0'])], [], closable=False)
+    desktop = W('Desktop', 'rect\t\t0, 0, 640, 480', 'backcolor\t0, 0, 0, 0', 'menugui\t\t1', 'scaleto43\t0',
+                ev('onActionRelease', 'if ("gui::ui_pressed" == 1) {', '\tset "gui::ui_pressed" "0" ;', '}'),
+                ev('onNamedEvent Prompt', 'setFocus "MsgEntryEdit" ;'),
+                ev('onESC', *close),
+                kids=[box, wait])
+    return ('// D3HL2: built by tools/build_menu.py, the engine\'s message box in Half-Life 2\'s look\n' + desktop + '\n')
 
 
 # --------------------------------------------------------------------------------------------- assets
@@ -1102,6 +1175,8 @@ def main(base, game_dir, mod):
     with open(os.path.join(mod, 'guis', 'mainmenu.gui'), 'w', encoding='latin1', newline='\n') as f:
         f.write(gui)
     print('mainmenu.gui', len(gui), 'bytes; title %.0f x %.0f px' % (LOGO_W, LOGO_H))
+    with open(os.path.join(mod, 'guis', 'msg.gui'), 'w', encoding='latin1', newline='\n') as f:
+        f.write(msg_gui_text())
 
 
 if __name__ == '__main__':
