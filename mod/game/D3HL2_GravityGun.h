@@ -55,6 +55,7 @@ public:
 	void					UpdateClaws( idPlayer *player, idWeapon *weapon );
 	void					ClawsAfterPrimary( int result );
 	void					ClawsAfterSecondary( int result );
+	void					SetMega( bool on ) { mega = on; }		// weapon_hl2_superphyscannon ("hl2_mega")
 
 private:
 	idEntityPtr<idEntity>	held;
@@ -63,6 +64,7 @@ private:
 	idMat3					heldAxisPlayer;	// m_attachedAnglesPlayerSpace: the object's axis relative to the player's yaw
 	bool					heldAxisValid;	// not saved: taken again from the object after a load
 	idVec3					effectPos;
+	bool					mega;			// IsMegaPhysCannon (not saved: set by the weapon every frame)
 	idEntityPtr<idEntity>	pullItem;		// the pickup being pulled in (not saved: the pull ends with the button)
 	int						pullTime;		// last frame it was pulled
 
@@ -89,6 +91,10 @@ private:
 	bool					ReadClawPoses( idWeapon *weapon );
 
 	idEntity *				FindTarget( idPlayer *player, trace_t &tr, float range ) const;
+	float					Range( void ) const;
+	bool					MegaTakes( idEntity *ent ) const;
+	idEntity *				MegaKill( idPlayer *player, idEntity *ent, const idVec3 &dir );
+	void					PuntRagdoll( idEntity *ent, idVec3 forward );
 	bool					CanPickup( idEntity *ent ) const;
 	static bool				IsItem( idEntity *ent );
 	static float			EntityMass( idEntity *ent );

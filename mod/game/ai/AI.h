@@ -497,9 +497,27 @@ protected:
 public:
 	// D3HL2: the AR2 ball's dissolve (idHL2CombineBall); not saved, the body is gone two seconds later
 	void					HL2Dissolve( void );
+	void					HL2Boogie( int msec );
 protected:
 	int						hl2DissolveStart;
+	int						hl2BoogieEnd;		// CRagdollBoogie: random kicks on every body until then (not saved)
+	int						hl2BoogieNext;
 	void					HL2UpdateDissolve( void );
+	void					HL2UpdateBoogie( void );
+	// tesla arcs of the dissolve and the electric boogie (FX_BuildTesla): jagged _BEAM chains; not saved
+	enum { HL2_ARCS = 6, HL2_ARC_SEGMENTS = 6 };
+	struct hl2Arc_t {
+		int					start, life;
+		idVec3				from, to;
+		float				width;
+		renderEntity_t		ent[ HL2_ARC_SEGMENTS ];
+		qhandle_t			handle[ HL2_ARC_SEGMENTS ];
+	};
+	hl2Arc_t				hl2Arcs[ HL2_ARCS ];
+	int						hl2ArcNext;
+	void					HL2UpdateArcs( void );
+	void					HL2FreeArcs( void );
+	void					HL2BodyParticles( const char *particle );
 
 	// turning
 	bool					FacingIdeal( void );

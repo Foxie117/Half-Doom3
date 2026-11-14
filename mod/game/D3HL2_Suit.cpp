@@ -81,10 +81,40 @@ void idPlayer::HL2GiveSuit( void ) {
 	}
 }
 
+/*
+===============
+idPlayer::HL2MegaInit
+
+HL2 supercharges the gravity gun in the Citadel's confiscation field (weapon_physcannon.cpp, PlayerHasMegaPhysCannon);
+here Hell is that place: from hell1 on the gravity gun (Doom's chainsaw slot) is the supercharged one,
+weapon_hl2_superphyscannon (idWeapon::GetWeaponDef). hell1 gives the gun to a player who never found it
+===============
+*/
+void idPlayer::HL2MegaInit( bool give ) {
+	static const char *maps[] = { "hell1", "delta5", "cpu", "cpuboss", "site3", "caverns1", "caverns2", "hellhole" };
+	idStr map = gameLocal.GetMapName();
+	map.StripPath();
+	map.StripFileExtension();
+	hl2MegaPhysCannon = false;
+	for ( int i = 0; i < (int)( sizeof( maps ) / sizeof( maps[0] ) ); i++ ) {
+		if ( !map.Icmp( maps[i] ) ) {
+			hl2MegaPhysCannon = true;
+		}
+	}
+	if ( give && hl2MegaPhysCannon && !map.Icmp( "hell1" ) ) {
+		for ( int i = 0; i < MAX_WEAPONS; i++ ) {
+			if ( !idStr::Icmp( spawnArgs.GetString( va( "def_weapon%d", i ) ), "weapon_chainsaw" ) ) {
+				inventory.weapons |= 1 << i;
+			}
+		}
+	}
+}
+
 void idPlayer::HL2SuitInit( void ) {
 	// persistent info from the last level, else: only Mars City's opening is without the suit
 	idStr map = gameLocal.GetMapName();
 	hl2HasSuit = spawnArgs.GetBool( "hl2_suit", ( map.Find( "mars_city1", false ) == -1 ) ? "1" : "0" ) || inventory.pdas.Num() > 0;
+	HL2MegaInit( true );
 	hl2AuxPower = 100.0f;
 	hl2Sprinting = false;
 	hl2SprintDenied = false;

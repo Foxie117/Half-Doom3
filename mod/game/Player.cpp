@@ -2115,6 +2115,7 @@ void idPlayer::Restore( idRestoreGame *savefile ) {
 	savefile->ReadFloat( set );
 	pm_stamina.SetFloat( set );
 	savefile->ReadBool( hl2HasSuit );	// D3HL2
+	HL2MegaInit( false );				// D3HL2: from the map, not saved
 
 	// create combat collision hull for exact collision detection
 	SetCombatModel();

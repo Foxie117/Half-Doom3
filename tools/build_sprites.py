@@ -220,6 +220,7 @@ hl2/laserdot
     muzzle_flashes(work, mod, tmp)
     dissolve(work, mod, tmp)
     crossbow_charger(work, mod, tmp)
+    mega_physcannon(work, mod, tmp)
     phys_beam(work, mod, tmp)
     phys_blast(work, mod, tmp)
 
@@ -351,6 +352,31 @@ def dissolve(work, mod, tmp):
                 '\t\tzeroclamp\n\t\tvertexColor\n\t}\n}\n') % (name, tga)
     with open(os.path.join(mod, 'materials', 'hl2_sprites.mtr'), 'a', newline='\n') as f:
         f.write(mtr)
+
+
+def mega_physcannon(work, mod, tmp):
+    """The supercharged gravity gun's look (weapon_physcannon.cpp MEGACANNON_*): glows sprites/blueflare1_noz and
+    effects/fluttercore as the plain gun's camera-facing quads (models/hl2/sprites/<name>_<size>.ase, "colored"),
+    the beam sprites/lgtning (hl2/megabeam, the _BEAM model), the blast effects/fluttercore (hl2/megablast)"""
+    sprite_dir = os.path.join(mod, 'models', 'hl2', 'sprites')
+    mtr = '\n// supercharged gravity gun (D3HL2 build_sprites.py mega_physcannon)\n'
+    for tex in ('sprites/blueflare1', 'effects/fluttercore', 'sprites/lgtning'):
+        img = vtf_frames(work, tex, tmp)[0]
+        name = os.path.basename(tex)
+        Image.fromarray(img).convert('RGB').save(os.path.join(sprite_dir, name + '.tga'))
+        print('mega sprite %s: %dpx' % (name, img.shape[1]))
+    for name in ('blueflare1', 'fluttercore'):
+        mtr += ('\nhl2/%s\n{\n\tnoshadows\n\ttranslucent\n\ttwoSided\n\tdeform sprite\n\t{\n\t\tblend\tadd\n'
+                '\t\tmap\t\tmodels/hl2/sprites/%s.tga\n\t\tcolored\n\t}\n}\n' % (name, name))
+    for name, tga in (('megabeam', 'lgtning'), ('megablast', 'fluttercore')):
+        mtr += ('\nhl2/%s\n{\n\tnoshadows\n\ttranslucent\n\ttwoSided\n\t{\n\t\tblend\tadd\n'
+                '\t\tmap\t\tmodels/hl2/sprites/%s.tga\n\t\tclamp\n\t\tcolored\n\t}\n}\n' % (name, tga))
+    with open(os.path.join(mod, 'materials', 'hl2_sprites.mtr'), 'a', newline='\n') as f:
+        f.write(mtr)
+    # quads by size (width), as the plain gun's glow04_16 / _32, orangecore1_13 / _26, orangeflare1_16
+    for name, width in (('blueflare1', 12), ('blueflare1', 16), ('blueflare1', 24), ('fluttercore', 13), ('fluttercore', 26)):
+        with open(os.path.join(sprite_dir, '%s_%d.ase' % (name, width)), 'w', newline='\n') as f:
+            f.write(quad_ase([('hl2/' + name, width / 2.0)]))
 
 
 def crossbow_charger(work, mod, tmp):

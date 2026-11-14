@@ -250,6 +250,10 @@ idWeapon::idWeapon() {
 	}
 	hl2ChargerHandle = -1;
 	hl2LoadFlashHandle = -1;
+	for ( int i = 0; i < HL2_MAX_SMOKE; i++ ) {
+		hl2Smoke[ i ].handle = -1;
+		hl2Smoke[ i ].life = 0;
+	}
 	for ( int i = 0; i < HL2_MAX_GLOWS; i++ ) {
 		hl2GlowHandle[ i ] = -1;
 	}
@@ -715,6 +719,13 @@ void idWeapon::Clear( void ) {
 		gameRenderWorld->FreeEntityDef( hl2LoadFlashHandle );
 	}
 	hl2ChargerHandle = hl2LoadFlashHandle = -1;
+	for ( int i = 0; i < HL2_MAX_SMOKE; i++ ) {
+		if ( hl2Smoke[ i ].handle != -1 && gameRenderWorld ) {
+			gameRenderWorld->FreeEntityDef( hl2Smoke[ i ].handle );
+		}
+		hl2Smoke[ i ].handle = -1;
+		hl2Smoke[ i ].life = 0;
+	}
 	memset( &hl2ChargerBright, 0, sizeof( hl2ChargerBright ) );
 	memset( &hl2ChargerScale, 0, sizeof( hl2ChargerScale ) );
 	hl2LoadFlashStart = 0;
@@ -945,6 +956,11 @@ idWeapon::GetWeaponDef
 ================
 */
 void idWeapon::GetWeaponDef( const char *objectname, int ammoinclip ) {
+	// D3HL2: the gravity gun is the supercharged one from hell1 on (idPlayer::HL2MegaInit); the player's slot keeps
+	// weapon_chainsaw, so pickups, HUD and PDA go on as before
+	if ( owner && owner->hl2MegaPhysCannon && objectname && !idStr::Icmp( objectname, "weapon_chainsaw" ) ) {
+		objectname = "weapon_hl2_superphyscannon";
+	}
 	const char *shader;
 	const char *objectType;
 	const char *vmodel;
@@ -2221,9 +2237,11 @@ void idWeapon::PresentWeapon( bool showViewModel ) {
 	UpdateHL2Glows( showViewModel && !hide && status != WP_HOLSTERED && !IsHidden() );
 	UpdateHL2Muzzle( showViewModel && !hide && status != WP_HOLSTERED && !IsHidden() );
 	UpdateHL2Charger( showViewModel && !hide && status != WP_HOLSTERED && !IsHidden() );
+	UpdateHL2Smoke( showViewModel && !hide && status != WP_HOLSTERED && !IsHidden() );
 	if ( hl2Gravity.Holding() && owner ) {
 		hl2Gravity.Update( owner );
 	}
+	hl2Gravity.SetMega( weaponDef && weaponDef->dict.GetBool( "hl2_mega" ) );
 	if ( owner && owner == gameLocal.GetLocalPlayer() && status != WP_HOLSTERED ) {
 		hl2Gravity.UpdateClaws( owner, this );	// only a view model with prongs_shut / prongs_open anims has claws
 	}
@@ -2332,6 +2350,74 @@ void idWeapon::HL2MuzzleFlash( void ) {
 		s.endTime = endTime;
 	}
 	UpdateHL2Muzzle( true );
+
+	// the smoke: MuzzleFlash_Pistol_Player (3 shots in 4) / MuzzleFlash_357_Player, a g_Mat_DustPuff particle 8 units
+	// out along the muzzle, off forward and a little up, grey 200..255, alpha 64..128 to 0, growing from 2..4 to 4x
+	// (357: 8x), slowly rolling
+	const bool pistol = !idStr::Icmp( type, "pistol" ), magnum = !idStr::Icmp( type, "357" );
+	if ( !( pistol && rnd.RandomInt( 4 ) != 0 ) && !magnum ) {
+		return;
+	}
+	int slot = 0;
+	for ( int i = 1; i < HL2_MAX_SMOKE; i++ ) {
+		if ( hl2Smoke[ i ].start < hl2Smoke[ slot ].start ) {
+			slot = i;
+		}
+	}
+	hl2SmokePuff_t &p = hl2Smoke[ slot ];
+	idVec3 origin;
+	idMat3 axis;
+	GetGlobalJointTransform( true, flashJointView, origin, axis );
+	p.origin = origin + axis[ 0 ] * 8.0f;
+	p.velocity = axis[ 0 ] * ( magnum ? 8.0f + rnd.RandomFloat() * 56.0f : 48.0f + rnd.RandomFloat() * 16.0f );
+	p.velocity.z += 4.0f + rnd.RandomFloat() * 12.0f;
+	p.start = gameLocal.time;
+	p.life = (int)SEC2MS( magnum ? 0.5f + rnd.RandomFloat() * 0.5f : 0.25f + rnd.RandomFloat() * 0.25f );
+	p.width0 = 2.0f * ( 2 + rnd.RandomInt( 3 ) );
+	p.width1 = p.width0 * ( magnum ? 8.0f : 4.0f );
+	p.alpha = ( 64 + rnd.RandomInt( 65 ) ) / 255.0f;
+	p.roll = rnd.RandomFloat() * 360.0f;
+	p.rollSpeed = RAD2DEG( ( magnum ? 0.5f : 0.1f ) * rnd.CRandomFloat() );
+	const float grey = ( 200 + rnd.RandomInt( 56 ) ) / 255.0f;
+	memset( &p.ent, 0, sizeof( p.ent ) );
+	p.ent.hModel = renderModelManager->FindModel( "_sprite" );
+	p.ent.customShader = declManager->FindMaterial( "hl2/rocketsmoke1" );
+	p.ent.noShadow = true;
+	p.ent.noSelfShadow = true;
+	p.ent.weaponDepthHack = true;
+	p.ent.allowSurfaceInViewID = owner->entityNumber + 1;
+	p.ent.shaderParms[ SHADERPARM_RED ] = grey;
+	p.ent.shaderParms[ SHADERPARM_GREEN ] = grey;
+	p.ent.shaderParms[ SHADERPARM_BLUE ] = grey;
+	UpdateHL2Smoke( true );
+}
+
+void idWeapon::UpdateHL2Smoke( bool show ) {
+	for ( int i = 0; i < HL2_MAX_SMOKE; i++ ) {
+		hl2SmokePuff_t &p = hl2Smoke[ i ];
+		const int age = gameLocal.time - p.start;
+		if ( !show || p.life <= 0 || age >= p.life || !p.ent.hModel ) {
+			if ( p.handle != -1 ) {
+				gameRenderWorld->FreeEntityDef( p.handle );
+				p.handle = -1;
+			}
+			continue;
+		}
+		const float f = (float)age / p.life;
+		const float sec = MS2SEC( age );
+		p.ent.origin = p.origin + p.velocity * sec;
+		p.ent.axis = idAngles( 0.0f, 0.0f, p.roll + p.rollSpeed * sec ).ToMat3() * playerViewAxis;
+		const float width = ( p.width0 + ( p.width1 - p.width0 ) * f ) / HL2ViewModelScale();
+		p.ent.shaderParms[ SHADERPARM_ALPHA ] = p.alpha * ( 1.0f - f );
+		p.ent.shaderParms[ SHADERPARM_SPRITE_WIDTH ] = width;
+		p.ent.shaderParms[ SHADERPARM_SPRITE_HEIGHT ] = width;
+		p.ent.bounds = p.ent.hModel->Bounds( &p.ent );
+		if ( p.handle == -1 ) {
+			p.handle = gameRenderWorld->AddEntityDef( &p.ent );
+		} else {
+			gameRenderWorld->UpdateEntityDef( p.handle, &p.ent );
+		}
+	}
 }
 
 void idWeapon::UpdateHL2Muzzle( bool show ) {
@@ -2393,6 +2479,17 @@ void idWeapon::Event_HL2Charger( int state ) {
 void idWeapon::UpdateHL2Charger( bool show ) {
 	jointHandle_t joint = animator.GetJointHandle( "att_bolt_start" );
 	const int now = gameLocal.time;
+	// DoLoadEffect's CrossbowLoad: electric sparks at the spark attachment, at the load flash
+	jointHandle_t sparkJoint = animator.GetJointHandle( "att_spark" );
+	if ( show && hl2LoadFlashStart && now - hl2LoadFlashStart < 600 && sparkJoint != INVALID_JOINT ) {
+		const idDeclParticle *spark = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, "hl2_xbow_spark", false ) );
+		if ( spark ) {
+			idVec3 sparkOrigin;
+			idMat3 sparkAxis;
+			GetGlobalJointTransform( true, sparkJoint, sparkOrigin, sparkAxis );
+			gameLocal.smokeParticles->EmitSmoke( spark, hl2LoadFlashStart, 0.5f, HL2ViewModelPoint( sparkOrigin ), sparkAxis );
+		}
+	}
 	for ( int k = 0; k < 2; k++ ) {
 		renderEntity_t &ent = k ? hl2LoadFlashEnt : hl2ChargerEnt;
 		qhandle_t &handle = k ? hl2LoadFlashHandle : hl2ChargerHandle;

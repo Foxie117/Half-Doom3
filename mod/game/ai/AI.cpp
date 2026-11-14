@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "renderer/ModelManager.h"	// D3HL2: the tesla arcs
 #include "idlib/math/Quat.h"
 
 #include "gamesys/SysCvar.h"
@@ -287,6 +288,16 @@ idAI::idAI
 */
 idAI::idAI() {
 	hl2DissolveStart	= 0;
+	hl2BoogieEnd		= 0;
+	hl2BoogieNext		= 0;
+	hl2ArcNext			= 0;
+	for ( int i = 0; i < HL2_ARCS; i++ ) {
+		hl2Arcs[ i ].life = 0;
+		hl2Arcs[ i ].start = 0;
+		for ( int j = 0; j < HL2_ARC_SEGMENTS; j++ ) {
+			hl2Arcs[ i ].handle[ j ] = -1;
+		}
+	}
 	aas					= NULL;
 	travelFlags			= TFL_WALK|TFL_AIR;
 
@@ -393,6 +404,7 @@ idAI::~idAI
 =====================
 */
 idAI::~idAI() {
+	HL2FreeArcs();
 	delete projectileClipModel;
 	DeconstructScriptObject();
 	scriptObject.Free();
@@ -1152,6 +1164,8 @@ void idAI::Think( void ) {
 	UpdateAnimation();
 	UpdateParticles();
 	HL2UpdateDissolve();
+	HL2UpdateBoogie();
+	HL2UpdateArcs();
 	Present();
 	UpdateDamageEffects();
 	LinkCombat();
@@ -3278,6 +3292,20 @@ void idAI::HL2Dissolve( void ) {
 	hl2DissolveStart = gameLocal.time;
 	renderEntity.noShadow = true;
 	renderEntity.shaderParms[ SHADERPARM_TIME_OF_DEATH ] = MS2SEC( gameLocal.time ) + 1.35f;
+	HL2BodyParticles( "hl2_dissolve.prt" );
+	BecomeActive( TH_THINK | TH_UPDATEPARTICLES );
+	UpdateVisuals();
+}
+
+/*
+=====================
+idAI::HL2BodyParticles
+
+D3HL2: a particle on the joint of every ragdoll body, as HL2's effects go per hitbox; the burn particles' joints
+when there's no ragdoll
+=====================
+*/
+void idAI::HL2BodyParticles( const char *particle ) {
 	const idList<jointConversion_t> &mods = af.HL2JointMods();
 	idList<int> bodies;
 	for ( int i = 0; i < mods.Num(); i++ ) {
@@ -3287,7 +3315,7 @@ void idAI::HL2Dissolve( void ) {
 		}
 		bodies.Append( mods[ i ].bodyId );
 		particleEmitter_t pe;
-		SpawnParticlesOnJoint( pe, "hl2_dissolve.prt", joint );
+		SpawnParticlesOnJoint( pe, particle, joint );
 		particles.Append( pe );
 	}
 	if ( !bodies.Num() ) {
@@ -3297,13 +3325,172 @@ void idAI::HL2Dissolve( void ) {
 			int dash = kv->GetValue().Find( '-' );
 			if ( dash > 0 ) {
 				particleEmitter_t pe;
-				SpawnParticlesOnJoint( pe, "hl2_dissolve.prt", kv->GetValue().c_str() + dash + 1 );
+				SpawnParticlesOnJoint( pe, particle, kv->GetValue().c_str() + dash + 1 );
 				particles.Append( pe );
 			}
 		}
 	}
-	BecomeActive( TH_THINK );
-	UpdateVisuals();
+}
+
+/*
+=====================
+idAI::HL2Boogie
+
+D3HL2: CRagdollBoogie, SF_RAGDOLL_BOOGIE_ELECTRICAL (a ragdoll punted or thrown by the supercharged gravity gun,
+physics_prop_ragdoll.cpp): every 0.1..0.2 s each body gets a random kick of up to +-150 u/s per axis (ApplyForceCenter
+of magnitude 150 times its mass), for msec; electric sparks on the bodies meanwhile (particle hl2_boogie)
+=====================
+*/
+void idAI::HL2Boogie( int msec ) {
+	if ( gameLocal.time >= hl2BoogieEnd ) {
+		HL2BodyParticles( "hl2_boogie.prt" );
+	}
+	hl2BoogieEnd = Max( hl2BoogieEnd, gameLocal.time + msec );
+	hl2BoogieNext = gameLocal.time;
+	BecomeActive( TH_THINK | TH_UPDATEPARTICLES );
+}
+
+/*
+=====================
+idAI::HL2UpdateArcs
+
+D3HL2: C_EntityDissolve::DoSparks / BuildTeslaEffect: from a body (a hitbox) a lightning (sprites/lgtning) runs up to
+192 units to the nearest surface, width 8..14 tapering to 1, 0.25..1 s, jagged noise new every frame; three at a time,
+every 0.4 s at first, quicker toward the end of the dissolve (2 ticks); the electric boogie every 0.3..1 s
+(ENTITY_DISSOLVE_ELECTRICAL_LIGHT's pace). Six segments of the _BEAM model each, hl2/megabeam
+=====================
+*/
+void idAI::HL2UpdateArcs( void ) {
+	const int now = gameLocal.time;
+	const bool dissolving = hl2DissolveStart && now - hl2DissolveStart < 2000;
+	const bool boogie = hl2BoogieEnd && now < hl2BoogieEnd;
+	idPhysics_AF *phys = af.GetPhysics();
+	if ( ( dissolving || boogie ) && now >= hl2ArcNext && af.IsActive() && phys->GetNumBodies() > 0 ) {
+		float next;
+		if ( dissolving ) {
+			const float left = idMath::ClampFloat( 0.0f, 1.0f, ( 2000 - ( now - hl2DissolveStart ) ) / 2000.0f );
+			next = 0.03f + ( 0.4f - 0.03f ) * left * left * ( 3.0f - 2.0f * left );		// SimpleSplineRemapVal
+		} else {
+			next = 0.3f + gameLocal.random.RandomFloat() * 0.7f;
+		}
+		hl2ArcNext = now + SEC2MS( next );
+		for ( int n = 0; n < 3; n++ ) {
+			// a free arc, else the one that ends first
+			int slot = 0;
+			for ( int i = 0; i < HL2_ARCS; i++ ) {
+				if ( hl2Arcs[ i ].life <= 0 ) {
+					slot = i;
+					break;
+				}
+				if ( hl2Arcs[ i ].start + hl2Arcs[ i ].life < hl2Arcs[ slot ].start + hl2Arcs[ slot ].life ) {
+					slot = i;
+				}
+			}
+			const idVec3 from = phys->GetOrigin( gameLocal.random.RandomInt( phys->GetNumBodies() ) );
+			trace_t tr;
+			idVec3 dir;
+			for ( int tries = 0; tries < 4; tries++ ) {
+				dir.Set( gameLocal.random.CRandomFloat(), gameLocal.random.CRandomFloat(), gameLocal.random.CRandomFloat() );
+				dir.Normalize();
+				gameLocal.clip.TracePoint( tr, from, from + dir * 192.0f, MASK_SHOT_RENDERMODEL, this );
+				if ( tr.fraction < 1.0f ) {
+					break;
+				}
+			}
+			hl2Arc_t &arc = hl2Arcs[ slot ];
+			arc.from = from;
+			arc.to = tr.endpos - dir * 8.0f;
+			arc.start = now;
+			arc.life = (int)SEC2MS( 0.25f + gameLocal.random.RandomFloat() * 0.75f );
+			arc.width = 8.0f + gameLocal.random.RandomFloat() * 6.0f;
+			if ( cvarSystem->GetCVarBool( "d3hl2_weapon_debug" ) ) {
+				gameLocal.Printf( "[D3HL2] %d arc %d from %s to %s (%.0f)\n", now, slot, arc.from.ToString( 0 ), arc.to.ToString( 0 ), tr.fraction );
+			}
+		}
+	}
+	const idMaterial *mtr = declManager->FindMaterial( "hl2/megabeam" );
+	for ( int i = 0; i < HL2_ARCS; i++ ) {
+		hl2Arc_t &arc = hl2Arcs[ i ];
+		const bool alive = arc.life > 0 && now - arc.start < arc.life;
+		idVec3 from = arc.from;
+		for ( int j = 0; j < HL2_ARC_SEGMENTS; j++ ) {
+			if ( !alive ) {
+				if ( arc.handle[ j ] != -1 ) {
+					gameRenderWorld->FreeEntityDef( arc.handle[ j ] );
+					arc.handle[ j ] = -1;
+				}
+				continue;
+			}
+			renderEntity_t &beam = arc.ent[ j ];
+			if ( arc.handle[ j ] == -1 ) {
+				memset( &beam, 0, sizeof( beam ) );
+				beam.hModel = renderModelManager->FindModel( "_BEAM" );
+				beam.customShader = mtr;
+				beam.noShadow = true;
+				beam.axis = mat3_identity;
+			}
+			const float f = (float)( j + 1 ) / HL2_ARC_SEGMENTS;
+			idVec3 to = arc.from + ( arc.to - arc.from ) * f;
+			if ( j < HL2_ARC_SEGMENTS - 1 ) {
+				// m_flAmplitude 24: the noise of a 192 unit tesla, about an eighth of its length
+				const float noise = ( arc.to - arc.from ).LengthFast() * 0.12f;
+				to += idVec3( gameLocal.random.CRandomFloat(), gameLocal.random.CRandomFloat(), gameLocal.random.CRandomFloat() ) * noise;
+			}
+			// m_flFadeLength: fading over the arc's life
+			const float level = 1.0f - (float)( now - arc.start ) / arc.life;
+			beam.shaderParms[ SHADERPARM_RED ] = level;
+			beam.shaderParms[ SHADERPARM_GREEN ] = level;
+			beam.shaderParms[ SHADERPARM_BLUE ] = level;
+			beam.shaderParms[ SHADERPARM_ALPHA ] = 1.0f;
+			beam.shaderParms[ SHADERPARM_BEAM_WIDTH ] = arc.width + ( 1.0f - arc.width ) * ( (float)j / ( HL2_ARC_SEGMENTS - 1 ) );
+			beam.origin = from;
+			beam.shaderParms[ SHADERPARM_BEAM_END_X ] = to.x;
+			beam.shaderParms[ SHADERPARM_BEAM_END_Y ] = to.y;
+			beam.shaderParms[ SHADERPARM_BEAM_END_Z ] = to.z;
+			beam.bounds.Clear();
+			beam.bounds.AddPoint( vec3_origin );
+			beam.bounds.AddPoint( to - from );
+			beam.bounds.ExpandSelf( 16.0f );
+			if ( arc.handle[ j ] == -1 ) {
+				arc.handle[ j ] = gameRenderWorld->AddEntityDef( &beam );
+			} else {
+				gameRenderWorld->UpdateEntityDef( arc.handle[ j ], &beam );
+			}
+			from = to;
+		}
+		if ( !alive ) {
+			arc.life = 0;
+		}
+	}
+}
+
+void idAI::HL2FreeArcs( void ) {
+	for ( int i = 0; i < HL2_ARCS; i++ ) {
+		for ( int j = 0; j < HL2_ARC_SEGMENTS; j++ ) {
+			if ( hl2Arcs[ i ].handle[ j ] != -1 && gameRenderWorld ) {
+				gameRenderWorld->FreeEntityDef( hl2Arcs[ i ].handle[ j ] );
+			}
+			hl2Arcs[ i ].handle[ j ] = -1;
+		}
+		hl2Arcs[ i ].life = 0;
+	}
+}
+
+void idAI::HL2UpdateBoogie( void ) {
+	if ( !hl2BoogieEnd || gameLocal.time < hl2BoogieNext ) {
+		return;
+	}
+	if ( gameLocal.time >= hl2BoogieEnd || !af.IsActive() ) {
+		hl2BoogieEnd = 0;
+		return;
+	}
+	idPhysics_AF *phys = af.GetPhysics();
+	for ( int i = 0; i < phys->GetNumBodies(); i++ ) {
+		idVec3 kick( gameLocal.random.CRandomFloat(), gameLocal.random.CRandomFloat(), gameLocal.random.CRandomFloat() );
+		phys->SetLinearVelocity( phys->GetLinearVelocity( i ) + kick * 150.0f, i );
+	}
+	phys->Activate();
+	hl2BoogieNext = gameLocal.time + 100 + gameLocal.random.RandomInt( 101 );
 }
 
 void idAI::HL2UpdateDissolve( void ) {
@@ -4703,7 +4890,7 @@ void idAI::UpdateParticles( void ) {
 		for ( int i = 0; i < particles.Num(); i++ ) {
 			if ( particles[i].particle && particles[i].time ) {
 				particlesAlive++;
-				if ( hl2DissolveStart ) {
+				if ( hl2DissolveStart || hl2BoogieEnd ) {
 					// D3HL2: the dissolve's emitters stay on their ragdoll bodies' joints
 					GetJointWorldTransform( particles[i].joint, gameLocal.time, realVector, realAxis );
 				} else if (af.IsActive()) {

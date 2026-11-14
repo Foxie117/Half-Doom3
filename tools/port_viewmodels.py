@@ -24,6 +24,7 @@ WEAPONS = {
     'crowbar': 'v_crowbar', 'physcannon': 'v_physcannon', 'pistol': 'v_pistol', '357': 'v_357',
     'smg1': 'v_smg1', 'ar2': 'v_irifle', 'shotgun': 'v_shotgun', 'crossbow': 'v_crossbow',
     'frag': 'v_grenade', 'rpg': 'v_rpg', 'hands': 'v_hands',
+    'superphyscannon': 'v_superphyscannon',     # the gravity gun from hell1 on (idPlayer::hl2MegaPhysCannon)
 }
 
 # projectiles and props: name -> model path without .mdl; converted to models/md5/hl2/<name>/ with materials

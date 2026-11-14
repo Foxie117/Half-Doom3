@@ -215,3 +215,96 @@ particle hl2_dissolve {
 		gravity				0.000
 	}
 }
+
+// D3HL2: the supercharged gravity gun's electric boogie (CRagdollBoogie, SF_RAGDOLL_BOOGIE_ELECTRICAL; idAI::HL2Boogie),
+// one emitter on each ragdoll body's joint for its 3 s: sparks and tesla flashes as the dissolve's, spread over 2.8 s
+particle hl2_boogie {
+	{
+		count				40
+		material			hl2/dissolve_spark
+		time				0.450
+		deadTime			2.350
+		cycles				0.000
+		bunching			1.000
+		distribution		rect 8.000 8.000 8.000
+		direction			cone 0.000
+		orientation			view
+		speed				"0.000"
+		size				"10.000" to "0.000"
+		aspect				"1.000"
+		rotation			"0.000" to "360.000"
+		randomDistribution	1
+		fadeIn				0.000
+		fadeOut				0.600
+		color				1.000 1.000 1.000 1.000
+		fadeColor			0.000 0.000 0.000 0.000
+		offset				0.000 0.000 0.000
+		gravity				world -160.000
+	}
+	{
+		count				5
+		material			hl2/dissolve_tesla
+		time				0.500
+		deadTime			2.300
+		cycles				0.000
+		bunching			1.000
+		distribution		rect 6.000 6.000 6.000
+		direction			cone 0.000
+		orientation			view
+		speed				"0.000"
+		size				"19.000" to "15.000"
+		aspect				"1.000"
+		randomDistribution	1
+		fadeIn				0.000
+		fadeOut				1.000
+		color				1.000 1.000 1.000 1.000
+		fadeColor			0.040 0.040 0.040 0.040
+		offset				0.000 0.000 0.000
+		gravity				0.000
+	}
+}
+
+// D3HL2: the crossbow's load (CrossbowLoad: FX_ElectricSpark( spark attachment, 1, 1 ), fx_sparks.cpp): white sparks of
+// effects/spark thrown out and falling (gravity 400), a 0.2 s flash; all at once (idWeapon::UpdateHL2Charger)
+particle hl2_xbow_spark {
+	{
+		count				24
+		material			hl2/dissolve_spark
+		time				0.500
+		cycles				0.000
+		bunching			0.000
+		distribution		rect 1.000 1.000 1.000
+		direction			outward "0.000"
+		orientation			view
+		speed				"60.000" to "20.000"
+		size				"2.000" to "0.000"
+		aspect				"1.000"
+		randomDistribution	1
+		fadeIn				0.000
+		fadeOut				0.300
+		color				1.000 1.000 1.000 1.000
+		fadeColor			0.000 0.000 0.000 0.000
+		offset				0.000 0.000 0.000
+		gravity				world 400.000
+	}
+	{
+		count				1
+		material			hl2/dissolve_spark
+		time				0.200
+		cycles				0.000
+		bunching			0.000
+		distribution		rect 0.000 0.000 0.000
+		direction			cone 0.000
+		orientation			view
+		speed				"0.000"
+		size				"12.000" to "0.000"
+		aspect				"1.000"
+		randomDistribution	1
+		fadeIn				0.000
+		fadeOut				0.000
+		color				1.000 1.000 1.000 1.000
+		fadeColor			1.000 1.000 1.000 1.000
+		offset				0.000 0.000 0.000
+		gravity				0.000
+	}
+}

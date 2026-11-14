@@ -993,10 +993,61 @@ def scale_damage(mod):
             open(p, 'w', encoding='latin1', newline='\n').write(new)
 
 
+# the supercharged gravity gun's glows (DoMegaEffectReady / Holding): blueflare1_noz on the claws at 0.2 / 0.25 x 1.5,
+# brightness 24 / 32, fluttercore in the middle at 0.15 / 0.2, brightness 128 / 255, the end caps (blueflare1_noz) while
+# holding; sizes kept in proportion to the plain gun's quads (its glows are 0.4 / 0.5), alpha = brightness / 128
+MEGA_GLOWS = (['att_fork%s models/hl2/sprites/blueflare1_12.ase 1 1 1 0.19 idle' % f for f in ('1b', '1m', '1t', '2b', '2m', '2t')]
+              + ['barrel models/hl2/sprites/fluttercore_13.ase 1 1 1 0.5 idle']
+              + ['att_fork%s models/hl2/sprites/blueflare1_24.ase 1 1 1 0.25 hold' % f for f in ('1b', '1m', '1t', '2b', '2m', '2t')]
+              + ['att_fork1t models/hl2/sprites/blueflare1_16.ase 1 1 1 1 hold',
+                 'att_fork2t models/hl2/sprites/blueflare1_16.ase 1 1 1 1 hold',
+                 'barrel models/hl2/sprites/fluttercore_26.ase 1 1 1 1 hold'])
+
+
+def build_mega_physcannon(mod):
+    """def/weapon_hl2_superphyscannon.def: the gravity gun from hell1 on (idPlayer::HL2MegaInit, idWeapon::GetWeaponDef),
+    weapon_chainsaw's def with HL2's v_superphyscannon, "hl2_mega" (idHL2GravityGun: reach 850, takes living monsters,
+    no mass limit, claws open), blue glows, beam and blast, and the kill it deals"""
+    text = open(os.path.join(mod, 'def', 'weapon_chainsaw.def'), encoding='latin1').read()
+    weapon = re.search(r'^entityDef weapon_chainsaw \{.*?^\}', text, re.S | re.M).group(0)
+    model = re.search(r'^model viewmodel_hl2_physcannon \{.*?^\}', text, re.S | re.M).group(0)
+    weapon = weapon.replace('entityDef weapon_chainsaw {', 'entityDef weapon_hl2_superphyscannon {', 1)
+    weapon = re.sub(r'^\s*"hl2_glow\d+"[^\n]*\n', '', weapon, flags=re.M)
+    keys = {'model_view': 'viewmodel_hl2_superphyscannon', 'hl2_mega': '1', 'hl2_beam_material': 'hl2/megabeam',
+            'hl2_blast_material': 'hl2/megablast', 'snd_hold': 'hl2_megaphyscannon_hold_loop'}
+    keys.update({'hl2_glow%d' % (i + 1): g for i, g in enumerate(MEGA_GLOWS)})
+    for k, v in keys.items():
+        line = '\t"%s"\t\t\t\t"%s"' % (k, v)
+        if re.search(r'^\s*"%s"' % k, weapon, re.M):
+            weapon = re.sub(r'^\s*"%s"[^\n]*' % k, lambda m: line, weapon, count=1, flags=re.M)
+        else:
+            weapon = weapon[:weapon.rstrip().rfind('}')] + line + '\n}'
+    model = model.replace('viewmodel_hl2_physcannon', 'viewmodel_hl2_superphyscannon', 1)
+    model = model.replace('hl2_physcannon_view/v_physcannon.md5mesh', 'hl2_superphyscannon_view/v_superphyscannon.md5mesh')
+    model = model.replace('hl2_physcannon_view/', 'hl2_superphyscannon_view/')
+    out = ('// D3HL2: built by tools/build_weapon_defs.py (build_mega_physcannon): the supercharged gravity gun\n\n'
+           + weapon + '\n\n' + model + """
+
+// the mega gun's punt or grab of a living monster: CTakeDamageInfo( 10000, DMG_PHYSGUN | DMG_REMOVENORAGDOLL ), a ragdoll
+entityDef damage_hl2_megaphyscannon {
+	"damage"			"10000"
+	"knockback"			"0"
+	"gib"				"0"
+	"kickDir"			"1 0 0"
+	"mtr_blob"			""
+	"blob_time"			"0"
+}
+""")
+    with open(os.path.join(mod, 'def', 'weapon_hl2_superphyscannon.def'), 'w', encoding='latin1', newline='\n') as f:
+        f.write(out)
+    print('def/weapon_hl2_superphyscannon.def')
+
+
 def main(base, mod):
     shaders = sound_shaders(mod)
     for spec in WEAPONS:
         build_weapon(base, mod, spec, shaders)
+    build_mega_physcannon(mod)
     build_shotgun(base, mod)
     build_soulcube(base, mod)
     scale_damage(mod)

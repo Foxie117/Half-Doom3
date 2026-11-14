@@ -34,6 +34,15 @@ hl2_physcannon_hold_loop {
 	sound/hl2/weapons/physcannon/hold_loop.wav
 }
 
+// D3HL2: Weapon_MegaPhysCannon.HoldSound (volume 0.8, the plain one 0.4: +6 dB), the supercharged gravity gun
+hl2_megaphyscannon_hold_loop {
+	minDistance	5
+	maxDistance	20
+	volume		6.0
+	looping
+	sound/hl2/weapons/physcannon/superphys_hold_loop.wav
+}
+
 // D3HL2: WallHealth.LoopingContinueCharge, looped while a health station charges (idPlayer::UpdateHL2Charger)
 hl2_wallhealth_charge_loop {
 	minDistance	10

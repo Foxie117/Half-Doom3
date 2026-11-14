@@ -394,6 +394,17 @@ private:
 		float				width;			// as HL2 draws it with the world's fov
 	};
 	hl2MuzzleSprite_t		hl2Muzzle[ HL2_MAX_MUZZLE ];
+	// D3HL2: the pistol's and the .357's smoke puff (g_Mat_DustPuff), a world particle; not saved
+	enum { HL2_MAX_SMOKE = 4 };
+	struct hl2SmokePuff_t {
+		renderEntity_t		ent;
+		qhandle_t			handle;
+		int					start, life;
+		idVec3				origin, velocity;
+		float				width0, width1, alpha, roll, rollSpeed;
+	};
+	hl2SmokePuff_t			hl2Smoke[ HL2_MAX_SMOKE ];
+	void					UpdateHL2Smoke( bool show );
 	// D3HL2: the crossbow's charger glow and load flash (CWeaponCrossbow::SetChargerState); not saved
 	struct hl2Fade_t {
 		float				from, to;

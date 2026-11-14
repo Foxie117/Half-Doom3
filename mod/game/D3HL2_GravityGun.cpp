@@ -12,12 +12,16 @@
 #include "WorldSpawn.h"
 #include "Game_local.h"
 #include "D3HL2_GravityGun.h"
+#include "D3HL2_CombineBall.h"
 
 static const float	PHYSCANNON_TRACELENGTH	= 250.0f;	// physcannon_tracelength
 static const float	PHYSCANNON_MAXMASS		= 250.0f;	// physcannon_maxmass
 static const float	PHYSCANNON_MAXFORCE		= 1500.0f;	// physcannon_maxforce
 static const float	PHYSCANNON_MINFORCE		= 700.0f;	// physcannon_minforce
 static const float	PHYSCANNON_PULLFORCE	= 4000.0f;	// physcannon_pullforce
+static const float	PHYSCANNON_MEGA_TRACELENGTH	= 850.0f;	// physcannon_mega_tracelength
+static const float	PHYSCANNON_MEGA_PULLFORCE	= 8000.0f;	// physcannon_mega_pullforce
+static const float	PHYSCANNON_BALL_CONE	= 0.997f;	// physcannon_ball_cone
 static const float	PHYSCANNON_CONE			= 0.97f;	// physcannon_cone
 // Doom 3 masses are about ten times HL2's kilograms (coke can 35, chair 260, exploding barrel 918; HL2's
 // oil drum is ~100 kg): masses here are HL2 kg = Doom mass / 10, and impulses (HL2 kg * units/s) are scaled
@@ -35,6 +39,7 @@ idHL2GravityGun::idHL2GravityGun( void ) {
 	heldAxisValid = false;
 	effectPos.Zero();
 	pullTime = 0;
+	mega = false;
 	clawPos = clawDest = 0.0f;
 	clawsOpen = false;
 	clawChange = CLAWS_NONE;
@@ -97,6 +102,9 @@ idEntity *idHL2GravityGun::FindTarget( idPlayer *player, trace_t &tr, float rang
 
 	idEntity *best = NULL;
 	float bestDot = PHYSCANNON_CONE;
+	// MegaPhysCannonFindObjectInCone: an AR2 ball in the narrow ball cone wins over anything else, the nearest one
+	idEntity *ball = NULL;
+	float ballDist = idMath::INFINITY;
 	idEntity *list[ MAX_GENTITIES ];
 	idBounds box( start );
 	// FindObjectInCone searches as far as the trace (4x for the pull): at 250 Doom's pickups, which the trace can't hit
@@ -104,7 +112,7 @@ idEntity *idHL2GravityGun::FindTarget( idPlayer *player, trace_t &tr, float rang
 	box.ExpandSelf( range );
 	int n = gameLocal.clip.EntitiesTouchingBounds( box, -1, list, MAX_GENTITIES );
 	for ( int i = 0; i < n; i++ ) {
-		if ( !CanPickup( list[ i ] ) && !IsItem( list[ i ] ) ) {
+		if ( !CanPickup( list[ i ] ) && !IsItem( list[ i ] ) && !MegaTakes( list[ i ] ) ) {
 			continue;
 		}
 		idVec3 to = list[ i ]->GetPhysics()->GetAbsBounds().GetCenter() - start;
@@ -112,6 +120,13 @@ idEntity *idHL2GravityGun::FindTarget( idPlayer *player, trace_t &tr, float rang
 			continue;
 		}
 		float dot = to * forward;
+		if ( mega && list[ i ]->IsType( idHL2CombineBall::Type ) && dot >= PHYSCANNON_BALL_CONE ) {
+			float dist = ( list[ i ]->GetPhysics()->GetAbsBounds().GetCenter() - start ).LengthFast();
+			if ( dist < ballDist ) {
+				ball = list[ i ];
+				ballDist = dist;
+			}
+		}
 		if ( dot > bestDot ) {
 			trace_t vis;
 			gameLocal.clip.TracePoint( vis, start, list[ i ]->GetPhysics()->GetAbsBounds().GetCenter(), MASK_SOLID, player );
@@ -120,6 +135,9 @@ idEntity *idHL2GravityGun::FindTarget( idPlayer *player, trace_t &tr, float rang
 				bestDot = dot;
 			}
 		}
+	}
+	if ( ball ) {
+		best = ball;
 	}
 	if ( best ) {
 		tr.c.entityNum = best->entityNumber;
@@ -155,15 +173,27 @@ int idHL2GravityGun::Primary( idPlayer *player ) {
 			phys->SetLinearVelocity( phys->GetLinearVelocity( i ) + forward * force, i );
 		}
 		phys->Activate();
+		if ( mega && ent->IsType( idAI::Type ) ) {
+			static_cast<idAI *>( ent )->HL2Boogie( 3000 );		// CRagdollProp::OnPhysGunDrop
+		}
 		return PRIMARY_LAUNCHED;
 	}
 
 	trace_t tr;
-	idEntity *ent = FindTarget( player, tr, PHYSCANNON_TRACELENGTH );
+	idEntity *ent = FindTarget( player, tr, Range() );
 	if ( !ent ) {
 		return PRIMARY_DRYFIRE;
 	}
 	effectPos = tr.endpos;
+	if ( MegaTakes( ent ) ) {
+		// PrimaryAttack, mega: the monster becomes a ragdoll (killed: DMG_PHYSGUN 10000) and is punted
+		PuntRagdoll( MegaKill( player, ent, forward ), forward );
+		return PRIMARY_PUNTED;
+	}
+	if ( mega && ent->IsType( idAI::Type ) && static_cast<idAI *>( ent )->health <= 0 && ent->GetPhysics()->IsType( idPhysics_AF::Type ) ) {
+		PuntRagdoll( ent, forward );
+		return PRIMARY_PUNTED;
+	}
 	if ( ent->IsType( idAI::Type ) && static_cast<idAI *>( ent )->health > 0 ) {
 		// PuntNonVPhysics: a shove of 1 damage (DMG_CRUSH | DMG_PHYSGUN)
 		ent->Damage( player, player, forward, "damage_hl2_physcannon_punt", 1.0f, INVALID_JOINT );
@@ -206,7 +236,28 @@ int idHL2GravityGun::Secondary( idPlayer *player ) {
 	}
 
 	trace_t tr;
-	idEntity *ent = FindTarget( player, tr, PHYSCANNON_TRACELENGTH * 4.0f );
+	idEntity *ent = FindTarget( player, tr, Range() * 4.0f );
+	if ( MegaTakes( ent ) && ( tr.endpos - player->firstPersonViewOrigin ).LengthFast() <= Range() ) {
+		// AttachObject, mega: the monster becomes a ragdoll in the claws, held by the body nearest the hit
+		const idVec3 hit = tr.endpos;
+		ent = MegaKill( player, ent, player->firstPersonViewAxis[ 0 ] );
+		idPhysics *phys = ent->GetPhysics();
+		int best = 0;
+		float bestDist = idMath::INFINITY;
+		for ( int i = 0; i < phys->GetNumClipModels(); i++ ) {
+			float d = ( phys->GetAbsBounds( i ).GetCenter() - hit ).LengthSqr();
+			if ( d < bestDist ) {
+				bestDist = d;
+				best = i;
+			}
+		}
+		held = ent;
+		heldAxisValid = false;
+		heldBody = best;
+		holdDistance = Max( 24.0f + phys->GetAbsBounds( best ).GetRadius( phys->GetAbsBounds( best ).GetCenter() ), 48.0f );
+		phys->Activate();
+		return SECONDARY_PICKED_UP;
+	}
 	// the item being pulled stays the target while the button is held, wherever the view turns
 	if ( pullItem.GetEntity() && gameLocal.time - pullTime <= 250 && IsItem( pullItem.GetEntity() ) ) {
 		ent = pullItem.GetEntity();
@@ -244,14 +295,14 @@ int idHL2GravityGun::Secondary( idPlayer *player ) {
 		static_cast<idProjectile *>( ent )->HL2SetOwner( player );
 	}
 	float mass = EntityMass( ent );
-	if ( mass > PHYSCANNON_MAXMASS ) {
+	if ( mass > PHYSCANNON_MAXMASS && !mega ) {		// CBasePlayer::CanPickupObject( pTarget, 0, 0 ) for the mega gun
 		return SECONDARY_TOO_HEAVY;
 	}
 	idPhysics *phys = ent->GetPhysics();
 	idVec3 start = player->firstPersonViewOrigin;
 	idVec3 center = phys->GetAbsBounds().GetCenter();
 
-	if ( ( center - start ).Length() <= PHYSCANNON_TRACELENGTH ) {
+	if ( ( center - start ).Length() <= Range() ) {
 		// AttachObject: held in front at the distance it was caught, at least past its own size
 		held = ent;
 		heldAxisValid = false;		// AttachEntity: the orientation it has now, relative to the player, is kept
@@ -265,7 +316,7 @@ int idHL2GravityGun::Secondary( idPlayer *player ) {
 	// pull toward the player: ApplyForceCenter( dir * 4000 ), weaker below 50 kg
 	idVec3 pull = start - center;
 	pull.Normalize();
-	pull *= PHYSCANNON_PULLFORCE;
+	pull *= mega ? PHYSCANNON_MEGA_PULLFORCE : PHYSCANNON_PULLFORCE;
 	if ( mass < 50.0f ) {
 		pull *= ( mass + 0.5f ) / 50.0f;
 	}
@@ -276,6 +327,49 @@ int idHL2GravityGun::Secondary( idPlayer *player ) {
 
 void idHL2GravityGun::Drop( void ) {
 	held = NULL;
+}
+
+// TraceLength: 850 for the mega gun
+float idHL2GravityGun::Range( void ) const {
+	return mega ? PHYSCANNON_MEGA_TRACELENGTH : PHYSCANNON_TRACELENGTH;
+}
+
+// the mega gun takes living monsters that can become ragdolls (CanBecomeRagdoll); Doom's bosses are out, as HL2's
+// striders and gunships (EFL_NO_MEGAPHYSCANNON_RAGDOLL)
+bool idHL2GravityGun::MegaTakes( idEntity *ent ) const {
+	if ( !mega || !ent || !ent->IsType( idAI::Type ) ) {
+		return false;
+	}
+	idAI *ai = static_cast<idAI *>( ent );
+	if ( ai->health <= 0 || ai->IsHidden() || !idStr::Icmpn( ai->GetEntityDefName(), "monster_boss", 12 ) ) {
+		return false;
+	}
+	return ai->GetAFPhysics()->GetNumBodies() > 0;
+}
+
+// CreateServerRagdoll + TakeDamage( 10000, DMG_PHYSGUN | DMG_REMOVENORAGDOLL ): dead, a ragdoll at once, no gibs
+idEntity *idHL2GravityGun::MegaKill( idPlayer *player, idEntity *ent, const idVec3 &dir ) {
+	idAI *ai = static_cast<idAI *>( ent );
+	ai->Damage( player, player, dir, "damage_hl2_megaphyscannon", 1.0f, INVALID_JOINT );
+	if ( !ai->IsActiveAF() ) {
+		ai->StartRagdoll();
+	}
+	return ai;
+}
+
+// PuntRagdoll: every body at its velocity plus forward * 1500 (a downward shot flattened), the electric boogie
+void idHL2GravityGun::PuntRagdoll( idEntity *ent, idVec3 forward ) {
+	if ( forward.z < 0.0f ) {
+		forward.z *= -0.65f;
+	}
+	idPhysics *phys = ent->GetPhysics();
+	for ( int i = 0; i < Max( 1, phys->GetNumClipModels() ); i++ ) {
+		phys->SetLinearVelocity( phys->GetLinearVelocity( i ) + forward * 1500.0f, i );
+	}
+	phys->Activate();
+	if ( ent->IsType( idAI::Type ) ) {
+		static_cast<idAI *>( ent )->HL2Boogie( 3000 );		// OnPhysGunPickup, PUNTED_BY_CANNON: electrical, 3 s
+	}
 }
 
 /*
@@ -382,7 +476,8 @@ void idHL2GravityGun::UpdateClaws( idPlayer *player, idWeapon *weapon ) {
 		return;
 	}
 	const bool holding = Holding();
-	if ( holding ) {
+	if ( holding || mega ) {
+		// the mega gun's claws never close (CloseElements opens them)
 		clawChange = CLAWS_NONE;
 		OpenClaws( weapon );
 	} else {
