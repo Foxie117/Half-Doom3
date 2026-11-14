@@ -3,7 +3,10 @@
 #ifndef __GAME_D3HL2_GRAVITYGUN_H__
 #define __GAME_D3HL2_GRAVITYGUN_H__
 
+#include "idlib/math/Quat.h"
+
 class idPlayer;
+class idWeapon;
 
 /*
 ===============================================================================
@@ -49,14 +52,41 @@ public:
 	// where the last punt or launch went (DoEffectLaunch's end point)
 	const idVec3 &			EffectPos( void ) const { return effectPos; }
 	void					Update( idPlayer *player );
+	void					UpdateClaws( idPlayer *player, idWeapon *weapon );
+	void					ClawsAfterPrimary( int result );
+	void					ClawsAfterSecondary( int result );
 
 private:
 	idEntityPtr<idEntity>	held;
 	int						heldBody;		// clip model / AF body id
 	float					holdDistance;
+	idMat3					heldAxisPlayer;	// m_attachedAnglesPlayerSpace: the object's axis relative to the player's yaw
+	bool					heldAxisValid;	// not saved: taken again from the object after a load
 	idVec3					effectPos;
 	idEntityPtr<idEntity>	pullItem;		// the pickup being pulled in (not saved: the pull ends with the button)
 	int						pullTime;		// last frame it was pulled
+
+	// the claws (OpenElements / CloseElements, the "active" pose parameter); not saved, they settle in a moment
+	enum { CLAWS_NONE, CLAWS_OPEN, CLAWS_CLOSED };
+	static const int		MAX_CLAW_JOINTS = 8;
+	float					clawPos;		// m_flElementPosition: 0 shut .. 1 open
+	float					clawDest;
+	bool					clawsOpen;
+	int						clawChange;		// m_nChangeState, applied at clawDebounce
+	int						clawDebounce;
+	int						clawSuppress;	// m_flCheckSuppressTime
+	bool					wasHolding;
+	const void *			clawModel;		// the model the joint poses below were read from
+	int						numClawJoints;
+	jointHandle_t			clawJoints[ MAX_CLAW_JOINTS ];
+	idQuat					clawShutQ[ MAX_CLAW_JOINTS ];
+	idVec3					clawShutT[ MAX_CLAW_JOINTS ];
+	idQuat					clawOpenQ[ MAX_CLAW_JOINTS ];
+	idVec3					clawOpenT[ MAX_CLAW_JOINTS ];
+
+	void					OpenClaws( idWeapon *weapon );
+	void					CloseClaws( idWeapon *weapon );
+	bool					ReadClawPoses( idWeapon *weapon );
 
 	idEntity *				FindTarget( idPlayer *player, trace_t &tr, float range ) const;
 	bool					CanPickup( idEntity *ent ) const;

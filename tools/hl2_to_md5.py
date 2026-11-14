@@ -120,8 +120,8 @@ def write_mesh(m, path, mat_prefix, joints, locals_for, bind_local=None):
     return flip
 
 
-def write_anim(m, seq, path, joints, locals_for):
-    ai = seq['anims'][0]
+def write_anim(m, seq, path, joints, locals_for, ai=None):
+    ai = seq['anims'][0] if ai is None else ai
     a = m.anims[ai]
     frames = [locals_for(f) for f in m.decode_anim(ai)]
     parents = [p for _, p in joints]
@@ -174,6 +174,15 @@ def main(mdl, out_dir, mat_prefix):
         n, fps = write_anim(m, seq, os.path.join(out_dir, seq['label'] + '.md5anim'), joints, locals_for)
         ev = ' '.join('%s@%.3f:%s' % (e['event'], e['cycle'], e['options'] or e['name']) for e in seq['events'])
         lines.append('%s %s frames=%d fps=%g %s' % (seq['label'], seq['activity'], n, fps, ev))
+    # autoplay blend layers (STUDIO_AUTOPLAY): HL2 lays them over every sequence, weighted by a pose parameter
+    # (the gravity gun's prong_blend: ProngsShut..ProngsOpen by "active"); each pose goes out as a one-frame anim
+    # named after it, which the game blends itself (idHL2GravityGun claws)
+    for seq in m.sequences:
+        if seq['flags'] & 0x8 and len(seq['anims']) > 1:
+            for ai in seq['anims']:
+                name = m.anims[ai]['name'].lstrip('@').lower()
+                n, fps = write_anim(m, seq, os.path.join(out_dir, name + '.md5anim'), joints, locals_for, ai)
+                lines.append('%s POSE:%s frames=%d fps=%g ' % (name, seq['label'], n, fps))
     with open(os.path.join(out_dir, 'sequences.txt'), 'w') as f:
         f.write('\n'.join(lines) + '\n')
     print('joints', len(joints), 'winding flipped' if flip else 'winding kept', 'materials',

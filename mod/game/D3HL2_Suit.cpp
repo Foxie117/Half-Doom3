@@ -278,7 +278,11 @@ float idPlayer::HL2Sprint( void ) {
 	}
 	bobFrac = ( hl2Sprinting && ( usercmd.forwardmove || usercmd.rightmove ) ) ? 1.0f : 0.0f;
 	stamina = pm_stamina.GetFloat();
-	return hl2Sprinting ? HL2_SPRINT_SPEED : HL2_NORM_SPEED;
+	if ( hl2Sprinting ) {
+		return HL2_SPRINT_SPEED;
+	}
+	// +walk (_button6, ALT as in HL2): CHL2_Player::StartWalking, hl2_walkspeed
+	return ( usercmd.buttons & BUTTON_6 ) ? HL2_WALK_SPEED : HL2_NORM_SPEED;
 }
 
 /*

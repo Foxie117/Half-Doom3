@@ -217,6 +217,9 @@ hl2/laserdot
             f.write(quad_ase([('hl2/' + name, px * sc / 2)]))
 
     rocket_flame(work, mod, tmp)
+    muzzle_flashes(work, mod, tmp)
+    dissolve(work, mod, tmp)
+    crossbow_charger(work, mod, tmp)
     phys_beam(work, mod, tmp)
     phys_blast(work, mod, tmp)
 
@@ -315,6 +318,55 @@ hl2/physbeam
 	}
 }
 ''')
+
+
+def muzzle_flashes(work, mod, tmp):
+    """First person muzzle flashes (client/c_te_legacytempents.cpp MuzzleFlash_*_Player): rows of sprites of
+    effects/muzzleflash1..4_noz (combinemuzzle1..2_noz for the AR2), drawn by idWeapon::UpdateHL2Muzzle on the
+    engine's _sprite model; the particle colour is the vertex colour, additive. The _noz variants are the same
+    textures without the depth test; Doom keeps the test (the view model's depth hack keeps them off the walls)."""
+    sprite_dir = os.path.join(mod, 'models', 'hl2', 'sprites')
+    for k in (1, 2):
+        Image.fromarray(vtf_frames(work, 'effects/combinemuzzle%d' % k, tmp)[0]).save(
+            os.path.join(sprite_dir, 'combinemuzzle%d.tga' % k))
+    mtr = '\n// first person muzzle flashes (D3HL2 build_sprites.py muzzle_flashes; idWeapon::UpdateHL2Muzzle)\n'
+    for name in ['muzzleflash%d' % k for k in range(1, 5)] + ['combinemuzzle%d' % k for k in (1, 2)]:
+        mtr += ('\nhl2/muzzle_%s\n{\n\tnoshadows\n\ttranslucent\n\ttwoSided\n\t{\n\t\tblend\tadd\n'
+                '\t\tmap\t\tmodels/hl2/sprites/%s.tga\n\t\tzeroclamp\n\t\tvertexColor\n\t}\n}\n') % (name, name)
+    with open(os.path.join(mod, 'materials', 'hl2_sprites.mtr'), 'a', newline='\n') as f:
+        f.write(mtr)
+
+
+def dissolve(work, mod, tmp):
+    """The AR2 ball's dissolve (client/c_entitydissolve.cpp C_EntityDissolve): per hitbox and frame, white sparks of
+    effects/spark rising, short blue glows of effects/combinemuzzle2 and now and then a tesla_glow flash. Doom: the
+    particle hl2_dissolve (particles/hl2.prt) on each ragdoll body's joint, these three additive materials."""
+    sprite_dir = os.path.join(mod, 'models', 'hl2', 'sprites')
+    for tex in ('effects/spark', 'effects/tesla_glow'):
+        Image.fromarray(vtf_frames(work, tex, tmp)[0]).save(os.path.join(sprite_dir, os.path.basename(tex) + '.tga'))
+    mtr = '\n// AR2 dissolve particles (D3HL2 build_sprites.py dissolve; particles/hl2.prt hl2_dissolve)\n'
+    for name, tga in (('spark', 'models/hl2/sprites/spark.tga'), ('tesla', 'models/hl2/sprites/tesla_glow.tga'),
+                      ('glow', 'models/hl2/sprites/combinemuzzle2.tga')):
+        mtr += ('\nhl2/dissolve_%s\n{\n\tnoshadows\n\ttranslucent\n\t{\n\t\tblend\tadd\n\t\tmap\t\t%s\n'
+                '\t\tzeroclamp\n\t\tvertexColor\n\t}\n}\n') % (name, tga)
+    with open(os.path.join(mod, 'materials', 'hl2_sprites.mtr'), 'a', newline='\n') as f:
+        f.write(mtr)
+
+
+def crossbow_charger(work, mod, tmp):
+    """The crossbow's charger (server/hl2/weapon_crossbow.cpp CreateChargerEffects / DoLoadEffect): an orange
+    sprites/light_glow02_noz on the bolt tip and a white sprites/blueflare1 flash at the load; drawn by
+    idWeapon::UpdateHL2Charger on the engine's _sprite model. _noz: ignoreDepth."""
+    sprite_dir = os.path.join(mod, 'models', 'hl2', 'sprites')
+    for tex in ('sprites/light_glow02', 'sprites/blueflare1'):
+        Image.fromarray(vtf_frames(work, tex, tmp)[0]).save(os.path.join(sprite_dir, os.path.basename(tex) + '.tga'))
+    mtr = ('\n// crossbow charger (D3HL2 build_sprites.py crossbow_charger; idWeapon::UpdateHL2Charger)\n'
+           '\nhl2/xbow_charger\n{\n\tnoshadows\n\ttranslucent\n\ttwoSided\n\t{\n\t\tblend\tadd\n'
+           '\t\tmap\t\tmodels/hl2/sprites/light_glow02.tga\n\t\tzeroclamp\n\t\tvertexColor\n\t\tignoreDepth\n\t}\n}\n'
+           '\nhl2/xbow_blast\n{\n\tnoshadows\n\ttranslucent\n\ttwoSided\n\t{\n\t\tblend\tadd\n'
+           '\t\tmap\t\tmodels/hl2/sprites/blueflare1.tga\n\t\tzeroclamp\n\t\tvertexColor\n\t}\n}\n')
+    with open(os.path.join(mod, 'materials', 'hl2_sprites.mtr'), 'a', newline='\n') as f:
+        f.write(mtr)
 
 
 def rocket_flame(work, mod, tmp):

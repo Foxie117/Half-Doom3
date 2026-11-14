@@ -140,3 +140,78 @@ particle hl2_rockettrail {
 		gravity				0.000
 	}
 }
+
+// D3HL2: the AR2 ball's dissolve (client/c_entitydissolve.cpp), one emitter on each ragdoll body's joint
+// (idAI::HL2Dissolve), as HL2 emits per hitbox. Sizes are full widths: HL2's half sizes doubled. Emitted as smoke
+// (idSmokeParticles): each stage puts out "count" once, spread over time + deadTime with bunching 1, so deadTime
+// stretches the emission over the effect's 1.8 s while "time" stays the particle's life.
+particle hl2_dissolve {
+	{
+		// sparks: effects/spark, rising at 16..64 u/s, half size 4..6 to 0, 0.4..0.5 s
+		count				36
+		material			hl2/dissolve_spark
+		time				0.450
+		deadTime			1.350
+		cycles				0.000
+		bunching			1.000
+		distribution		rect 8.000 8.000 8.000
+		direction			cone 0.000
+		orientation			view
+		speed				"0.000"
+		size				"10.000" to "0.000"
+		aspect				"1.000"
+		rotation			"0.000" to "360.000"
+		randomDistribution	1
+		fadeIn				0.000
+		fadeOut				0.600
+		color				1.000 1.000 1.000 1.000
+		fadeColor			0.000 0.000 0.000 0.000
+		offset				0.000 0.000 0.000
+		gravity				world -160.000
+	}
+	{
+		// glow: effects/combinemuzzle2, half size 8..12 to 0, 0.1 s
+		count				30
+		material			hl2/dissolve_glow
+		time				0.100
+		deadTime			1.000
+		cycles				0.000
+		bunching			1.000
+		distribution		rect 8.000 8.000 8.000
+		direction			cone 0.000
+		orientation			view
+		speed				"0.000"
+		size				"20.000" to "0.000"
+		aspect				"1.000"
+		rotation			"0.000" to "180.000"
+		randomDistribution	1
+		fadeIn				0.000
+		fadeOut				1.000
+		color				1.000 1.000 1.000 1.000
+		fadeColor			0.000 0.000 0.000 0.000
+		offset				0.000 0.000 0.000
+		gravity				world -60.000
+	}
+	{
+		// tesla flash: effects/tesla_glow, half size 6..13, 0.5..1 s, alpha to 10 / 255
+		count				3
+		material			hl2/dissolve_tesla
+		time				0.750
+		deadTime			1.050
+		cycles				0.000
+		bunching			1.000
+		distribution		rect 6.000 6.000 6.000
+		direction			cone 0.000
+		orientation			view
+		speed				"0.000"
+		size				"19.000" to "15.000"
+		aspect				"1.000"
+		randomDistribution	1
+		fadeIn				0.000
+		fadeOut				1.000
+		color				1.000 1.000 1.000 1.000
+		fadeColor			0.040 0.040 0.040 0.040
+		offset				0.000 0.000 0.000
+		gravity				0.000
+	}
+}

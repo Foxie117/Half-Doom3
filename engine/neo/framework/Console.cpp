@@ -102,6 +102,10 @@ private:
 	bool				keyCatching;
 
 	short				text[CON_TEXTSIZE];
+	// D3HL2: how each line began: 0 after a newline, 1 wrapped at a word, 2 wrapped in a word (LINE_WIDTH full);
+	// the HL2 window joins the wrapped lines and wraps them again at its own width
+	char				hl2Cont[TOTAL_LINES];
+	void				WrapLinefeed( char how );
 	int					current;		// line where next message will be printed
 	int					x;				// offset in current line for next print
 	int					display;		// bottom of console displays this line
@@ -504,6 +508,7 @@ void idConsoleLocal::Clear() {
 	for ( i = 0 ; i < CON_TEXTSIZE ; i++ ) {
 		text[i] = (idStr::ColorIndex(C_COLOR_CYAN)<<8) | ' ';
 	}
+	memset( hl2Cont, 0, sizeof( hl2Cont ) );
 
 	Bottom();		// go to end
 }
@@ -960,6 +965,12 @@ void idConsoleLocal::Linefeed() {
 	for ( i = 0; i < LINE_WIDTH; i++ ) {
 		text[(current%TOTAL_LINES)*LINE_WIDTH+i] = (idStr::ColorIndex(C_COLOR_CYAN)<<8) | ' ';
 	}
+	hl2Cont[current % TOTAL_LINES] = 0;
+}
+
+void idConsoleLocal::WrapLinefeed( char how ) {
+	Linefeed();
+	hl2Cont[current % TOTAL_LINES] = how;
 }
 
 
@@ -1010,7 +1021,7 @@ void idConsoleLocal::Print( const char *txt ) {
 
 			// word wrap
 			if (l != LINE_WIDTH && (x + l >= LINE_WIDTH) ) {
-				Linefeed();
+				WrapLinefeed( 1 );
 			}
 		}
 
@@ -1025,7 +1036,7 @@ void idConsoleLocal::Print( const char *txt ) {
 					text[y*LINE_WIDTH+x] = (color << 8) | ' ';
 					x++;
 					if ( x >= LINE_WIDTH ) {
-						Linefeed();
+						WrapLinefeed( 1 );
 						x = 0;
 					}
 				} while ( x & 3 );
@@ -1037,7 +1048,7 @@ void idConsoleLocal::Print( const char *txt ) {
 				text[y*LINE_WIDTH+x] = (color << 8) | c;
 				x++;
 				if ( x >= LINE_WIDTH ) {
-					Linefeed();
+					WrapLinefeed( 2 );
 					x = 0;
 				}
 				break;
@@ -1294,6 +1305,40 @@ void idConsoleLocal::HL2Bevel( float x, float y, float w, float h, bool raised )
 	HL2Rect( x + w - one, y, one, h, b );
 }
 
+// D3HL2: where the pieces of a line with ^ colour codes start when it is wrapped to width, at spaces when it can
+static void HL2WrapLine( const fontInfoEx_t &font, const char *s, float px, float width, idList<int> &starts ) {
+	const fontInfo_t &fi = font.fontInfoMedium;
+	const float scale = px / 24.0f;
+	starts.Clear();
+	starts.Append( 0 );
+	int start = 0, lastSpace = -1;
+	float w = 0.0f;
+	for ( int i = 0; s[i]; i++ ) {
+		if ( idStr::IsColor( s + i ) ) {
+			i++;
+			continue;
+		}
+		if ( s[i] == ' ' ) {
+			lastSpace = i;
+		}
+		w += fi.glyphs[ (unsigned char)s[i] ].xSkip * scale;
+		if ( w > width && i > start ) {
+			int brk = ( lastSpace > start ) ? lastSpace + 1 : i;
+			starts.Append( brk );
+			start = brk;
+			lastSpace = -1;
+			w = 0.0f;
+			for ( int k = brk; k <= i; k++ ) {
+				if ( idStr::IsColor( s + k ) ) {
+					k++;
+					continue;
+				}
+				w += fi.glyphs[ (unsigned char)s[k] ].xSkip * scale;
+			}
+		}
+	}
+}
+
 // text with Doom's ^ colour codes from the baseline at y; returns the x after it
 float idConsoleLocal::HL2Text( const fontInfoEx_t &font, const char *s, float x, float y, float px, const idVec4 &color, float maxX, int len ) {
 	const fontInfo_t &fi = font.fontInfoMedium;
@@ -1539,27 +1584,55 @@ void idConsoleLocal::DrawHL2Console( bool fullScreen ) {
 	if ( x == 0 ) {
 		row--;
 	}
-	char line[ LINE_WIDTH * 3 + 1 ];
-	for ( int i = 0; i < rows; i++, y -= lh, row-- ) {
-		if ( row < 0 || current - row >= TOTAL_LINES ) {
-			break;
+	// whole lines (Doom's rows joined back), wrapped at the window's width, drawn from the bottom up
+	const float wrapWidth = bw - 12;
+	idList<int> starts;
+	int drawn = 0;
+	while ( drawn < rows && row >= 0 && current - row < TOTAL_LINES ) {
+		int first = row;
+		while ( hl2Cont[ first % TOTAL_LINES ] && first > 0 && current - ( first - 1 ) < TOTAL_LINES ) {
+			first--;
 		}
-		short *text_p = text + ( row % TOTAL_LINES ) * LINE_WIDTH;
-		int n = 0, lastColor = idStr::ColorIndex( C_COLOR_WHITE );
-		for ( int k = 0; k < LINE_WIDTH; k++ ) {
-			int color = idStr::ColorIndex( text_p[k] >> 8 );
-			if ( color != lastColor ) {
-				line[n++] = C_COLOR_ESCAPE;
-				line[n++] = '0' + color;
-				lastColor = color;
+		idStr whole;
+		int lastColor = idStr::ColorIndex( C_COLOR_WHITE );
+		for ( int r = first; r <= row; r++ ) {
+			const short *text_p = text + ( r % TOTAL_LINES ) * LINE_WIDTH;
+			int n = LINE_WIDTH;
+			if ( r == row || hl2Cont[ ( r + 1 ) % TOTAL_LINES ] != 2 ) {
+				while ( n > 0 && ( text_p[n - 1] & 0xff ) == ' ' ) {
+					n--;
+				}
 			}
-			line[n++] = text_p[k] & 0xff;
+			if ( r > first && hl2Cont[ r % TOTAL_LINES ] == 1 && whole.Length() ) {
+				whole += ' ';
+			}
+			for ( int k = 0; k < n; k++ ) {
+				int color = idStr::ColorIndex( text_p[k] >> 8 );
+				if ( color != lastColor ) {
+					whole += C_COLOR_ESCAPE;
+					whole += (char)( '0' + color );
+					lastColor = color;
+				}
+				whole += (char)( text_p[k] & 0xff );
+			}
 		}
-		while ( n > 0 && line[n - 1] == ' ' ) {
-			n--;
+		HL2WrapLine( hl2Font, whole.c_str(), tpx, wrapWidth, starts );
+		for ( int p = starts.Num() - 1; p >= 0 && drawn < rows; p--, drawn++, y -= lh ) {
+			int from = starts[p], to = ( p + 1 < starts.Num() ) ? starts[p + 1] : whole.Length();
+			// the colour in force where the piece starts
+			char colorCode[3] = { 0, 0, 0 };
+			for ( int k = 0; k < from; k++ ) {
+				if ( idStr::IsColor( whole.c_str() + k ) ) {
+					colorCode[0] = C_COLOR_ESCAPE;
+					colorCode[1] = whole[k + 1];
+					k++;
+				}
+			}
+			idStr piece = colorCode;
+			piece.Append( whole.c_str() + from, to - from );
+			HL2Text( hl2Font, piece.c_str(), bx + 6, y, tpx, hl2Off, bx + bw - 6 );
 		}
-		line[n] = 0;
-		HL2Text( hl2Font, line, bx + 6, y, tpx, hl2Off, bx + bw - 6 );
+		row = first - 1;
 	}
 	if ( display != current ) {
 		HL2Text( hl2Font, "^", bx + bw - 14, by + 14, tpx, hl2Off, bx + bw );

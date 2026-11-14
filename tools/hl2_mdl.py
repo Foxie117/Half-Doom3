@@ -312,6 +312,8 @@ class Model:
             o = a['offset'] + a['animindex']
             while True:
                 bone, flags, nexto = r.u8(o), r.u8(o + 1), r.i16(o + 2)
+                if bone == 255:
+                    break       # no animated bones: the rest pose (the gravity gun's ProngsOpen)
                 b = self.bones[bone]
                 data = o + 4
                 pos, quat = pose[bone]

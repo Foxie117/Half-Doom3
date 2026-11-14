@@ -494,6 +494,13 @@ protected:
 	void					SpawnParticles( const char *keyName );
 	bool					ParticlesActive( void );
 
+public:
+	// D3HL2: the AR2 ball's dissolve (idHL2CombineBall); not saved, the body is gone two seconds later
+	void					HL2Dissolve( void );
+protected:
+	int						hl2DissolveStart;
+	void					HL2UpdateDissolve( void );
+
 	// turning
 	bool					FacingIdeal( void );
 	void					Turn( void );

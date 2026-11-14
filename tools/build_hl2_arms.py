@@ -21,6 +21,9 @@ import numpy as np
 
 HL2_MESH = 'models/md5/weapons/hl2_hands_view/v_hands.md5mesh'
 ARM_SHADER = 'models/weapons/hl2/hands/v_hand_sheet'
+# the fists bend HL2's open hand into Doom's fist: inner faces of the fingers turn away from the view and the closed hand
+# looked hollow in some frames. The fists get a two-sided copy of the material (materials/hl2_arms.mtr)
+FISTS_SHADER = ARM_SHADER + '_fists'
 HL2_BONE = 'ValveBiped.Bip01_%s_%s'
 FINGERS = ('Finger0', 'Finger1', 'Finger2', 'Finger3', 'Finger4')      # thumb to little finger
 
@@ -142,7 +145,7 @@ def child_of(bone):
     return None
 
 
-def build(text_hl2, text_doom, doom_shader, mapping):
+def build(text_hl2, text_doom, doom_shader, mapping, arm_shader=ARM_SHADER):
     hl2, hl2_order = parse(text_hl2)
     doom, doom_order = parse(text_doom)
     missing = sorted(set(v for v in mapping.values() if v not in doom))
@@ -213,7 +216,7 @@ def build(text_hl2, text_doom, doom_shader, mapping):
         out_weights += ws
     out_tris = [(index[a], index[b], index[c]) for a, b, c in htris if a in index and b in index and c in index]
 
-    lines = ['mesh {', '\tshader "%s"' % ARM_SHADER, '', '\tnumverts %d' % len(out_verts)]
+    lines = ['mesh {', '\tshader "%s"' % arm_shader, '', '\tnumverts %d' % len(out_verts)]
     lines += ['\tvert %d ( %.6f %.6f ) %d %d' % (i, *v) for i, v in enumerate(out_verts)]
     lines += ['', '\tnumtris %d' % len(out_tris)]
     lines += ['\ttri %d %d %d %d' % (i, *t) for i, t in enumerate(out_tris)]
@@ -249,12 +252,24 @@ def main(base, mod):
     out = os.path.join(mod, 'models', 'md5', 'hl2_arms')
     os.makedirs(out, exist_ok=True)
     for name, (path, shader, mapping) in TARGETS.items():
-        text, verts, tris = build(text_hl2, newest(base, path), shader, mapping)
+        text, verts, tris = build(text_hl2, newest(base, path), shader, mapping,
+                                  FISTS_SHADER if name == 'fists' else ARM_SHADER)
         with open(os.path.join(out, name + '.md5mesh'), 'w', encoding='latin1', newline='\n') as f:
             f.write(text)
         print('hl2_arms', name, verts, 'verts', tris, 'tris')
     build_pda_def(base, mod)
     build_fists_def(base, mod)
+    fists_material(mod)
+
+
+def fists_material(mod):
+    """materials/hl2_arms.mtr: v_hand_sheet as converted (hl2_hands.mtr), two-sided, for the fists"""
+    mtr = open(os.path.join(mod, 'materials', 'hl2_hands.mtr'), encoding='latin1').read()
+    m = re.search(r'^%s\s*\{.*?^\}' % re.escape(ARM_SHADER), mtr, re.S | re.M)
+    assert m, ARM_SHADER
+    block = m.group(0).replace(ARM_SHADER, FISTS_SHADER, 1).replace('{', '{\n\ttwoSided', 1)
+    with open(os.path.join(mod, 'materials', 'hl2_arms.mtr'), 'w', encoding='latin1', newline='\n') as f:
+        f.write('// D3HL2: built by tools/build_hl2_arms.py: the HEV hand for the fists, two-sided\n\n' + block + '\n')
 
 
 def build_pda_def(base, mod):

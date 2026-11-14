@@ -286,6 +286,7 @@ idAI::idAI
 =====================
 */
 idAI::idAI() {
+	hl2DissolveStart	= 0;
 	aas					= NULL;
 	travelFlags			= TFL_WALK|TFL_AIR;
 
@@ -1150,6 +1151,7 @@ void idAI::Think( void ) {
 	UpdateMuzzleFlash();
 	UpdateAnimation();
 	UpdateParticles();
+	HL2UpdateDissolve();
 	Present();
 	UpdateDamageEffects();
 	LinkCombat();
@@ -3264,6 +3266,57 @@ void idAI::SpawnParticles( const char *keyName ) {
 
 /*
 =====================
+idAI::HL2Dissolve
+
+D3HL2: HL2's dissolve (EntityDissolve.cpp, c_entitydissolve.cpp): the body goes black over a second
+(renderEntity_t::hl2Darken), crackles with sparks and blue glows on every ragdoll body (particle hl2_dissolve
+instead of the monster's burning embers) and is gone at two seconds: the skin's own burn-away alpha test
+(0.05 + 1.5 * ( time - parm7 )) runs over the last 0.65 s
+=====================
+*/
+void idAI::HL2Dissolve( void ) {
+	hl2DissolveStart = gameLocal.time;
+	renderEntity.noShadow = true;
+	renderEntity.shaderParms[ SHADERPARM_TIME_OF_DEATH ] = MS2SEC( gameLocal.time ) + 1.35f;
+	const idList<jointConversion_t> &mods = af.HL2JointMods();
+	idList<int> bodies;
+	for ( int i = 0; i < mods.Num(); i++ ) {
+		const char *joint = animator.GetJointName( mods[ i ].jointHandle );
+		if ( bodies.FindIndex( mods[ i ].bodyId ) >= 0 || !joint || !*joint ) {
+			continue;
+		}
+		bodies.Append( mods[ i ].bodyId );
+		particleEmitter_t pe;
+		SpawnParticlesOnJoint( pe, "hl2_dissolve.prt", joint );
+		particles.Append( pe );
+	}
+	if ( !bodies.Num() ) {
+		// no ragdoll: the joints of the monster's own burn particles ("burn_imp.prt-chest")
+		const idKeyValue *kv = spawnArgs.MatchPrefix( "smoke_burnParticleSystem", NULL );
+		for ( ; kv; kv = spawnArgs.MatchPrefix( "smoke_burnParticleSystem", kv ) ) {
+			int dash = kv->GetValue().Find( '-' );
+			if ( dash > 0 ) {
+				particleEmitter_t pe;
+				SpawnParticlesOnJoint( pe, "hl2_dissolve.prt", kv->GetValue().c_str() + dash + 1 );
+				particles.Append( pe );
+			}
+		}
+	}
+	BecomeActive( TH_THINK );
+	UpdateVisuals();
+}
+
+void idAI::HL2UpdateDissolve( void ) {
+	if ( !hl2DissolveStart ) {
+		return;
+	}
+	// DISSOLVE_FADE_IN: the model's colour to black over the first second
+	renderEntity.hl2Darken = idMath::ClampFloat( 0.0f, 1.0f, MS2SEC( gameLocal.time - hl2DissolveStart ) );
+	UpdateVisuals();
+}
+
+/*
+=====================
 idAI::SpawnParticlesOnJoint
 =====================
 */
@@ -4650,7 +4703,10 @@ void idAI::UpdateParticles( void ) {
 		for ( int i = 0; i < particles.Num(); i++ ) {
 			if ( particles[i].particle && particles[i].time ) {
 				particlesAlive++;
-				if (af.IsActive()) {
+				if ( hl2DissolveStart ) {
+					// D3HL2: the dissolve's emitters stay on their ragdoll bodies' joints
+					GetJointWorldTransform( particles[i].joint, gameLocal.time, realVector, realAxis );
+				} else if (af.IsActive()) {
 					realAxis = mat3_identity;
 					realVector = GetPhysics()->GetOrigin();
 				} else {

@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Player.h"
 #include "Trigger.h"
 #include "SmokeParticles.h"
+#include "Light.h"			// D3HL2: the view model's minimum light
 #include "WorldSpawn.h"
 
 #include "Weapon.h"
@@ -84,6 +85,74 @@ const idEventDef EV_Weapon_LaunchHL2Projectile( "launchHL2Projectile", "sff", 'e
 const idEventDef EV_Weapon_HL2OwnerCrouched( "hl2OwnerCrouched", NULL, 'd' );
 const idEventDef EV_Weapon_HL2Zoom( "hl2Zoom", "ff" );
 const idEventDef EV_Weapon_HL2Laser( "hl2Laser", "d" );
+const idEventDef EV_Weapon_HL2Charger( "hl2Charger", "d" );
+/*
+================
+HL2LightAt
+
+D3HL2: a rough brightness of the map's lights at a point: falloff of point and projected lights, their current colour;
+no shadows, no light textures
+================
+*/
+static float HL2LightAt( const idVec3 &point ) {
+	float sum = 0.0f;
+	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
+		if ( !ent->IsType( idLight::Type ) ) {
+			continue;
+		}
+		const renderLight_t &rl = static_cast<idLight *>( ent )->HL2RenderLight();
+		float bright = Max( rl.shaderParms[ SHADERPARM_RED ], Max( rl.shaderParms[ SHADERPARM_GREEN ], rl.shaderParms[ SHADERPARM_BLUE ] ) );
+		if ( bright <= 0.0f || rl.parallel ) {
+			continue;
+		}
+		const idVec3 local = ( point - rl.origin ) * rl.axis.Transpose();
+		float f = 0.0f;
+		if ( rl.pointLight ) {
+			if ( rl.lightRadius.x <= 0.0f || rl.lightRadius.y <= 0.0f || rl.lightRadius.z <= 0.0f ) {
+				continue;
+			}
+			const idVec3 n( local.x / rl.lightRadius.x, local.y / rl.lightRadius.y, local.z / rl.lightRadius.z );
+			f = 1.0f - n.Length();
+		} else {
+			// the frustum: target is the axis, right and up its half widths at the target's distance
+			const float tl = rl.target.Length(), rl2 = rl.right.LengthSqr(), ul2 = rl.up.LengthSqr();
+			if ( tl <= 0.0f || rl2 <= 0.0f || ul2 <= 0.0f ) {
+				continue;
+			}
+			const float d = ( local * rl.target ) / ( tl * tl );
+			if ( d <= 0.0f || d >= 1.0f ) {
+				continue;
+			}
+			const float u = idMath::Fabs( ( local * rl.right ) / rl2 ) / d;
+			const float w = idMath::Fabs( ( local * rl.up ) / ul2 ) / d;
+			f = ( 1.0f - d ) * ( 1.0f - Max( u, w ) );
+		}
+		if ( f > 0.0f ) {
+			sum += bright * f;
+		}
+	}
+	return sum;
+}
+
+/*
+================
+idWeapon::HL2UpdateMinLight
+
+D3HL2: HL2 view models are never black (their light comes from the world's ambient cube); Doom has no ambient light, so
+the hl2_* materials add their own texture times shaderParm10, more where the lights around the player are weak
+================
+*/
+void idWeapon::HL2UpdateMinLight( void ) {
+	if ( owner == NULL || owner != gameLocal.GetLocalPlayer() ) {
+		return;
+	}
+	const float light = HL2LightAt( owner->firstPersonViewOrigin );
+	const float target = g_hl2ViewModelMinLight.GetFloat() * idMath::ClampFloat( 0.0f, 1.0f, 1.0f - light / 0.6f );
+	// eased over about half a second, so passing a lamp doesn't flicker
+	hl2MinLight += ( target - hl2MinLight ) * Min( 1.0f, MS2SEC( gameLocal.msec ) * 4.0f );
+	renderEntity.shaderParms[ 10 ] = hl2MinLight;
+}
+
 // D3HL2: HL2's bullet spread: a square cone with two random values summed per axis, so shots gather at the centre.
 // Doom's is an even random angle in a circle
 static idVec3 HL2SpreadDir( const idMat3 &axis, float spreadRad ) {
@@ -148,6 +217,7 @@ CLASS_DECLARATION( idAnimatedEntity, idWeapon )
 	EVENT( EV_Weapon_HL2OwnerCrouched,			idWeapon::Event_HL2OwnerCrouched )
 	EVENT( EV_Weapon_HL2Zoom,					idWeapon::Event_HL2Zoom )
 	EVENT( EV_Weapon_HL2Laser,					idWeapon::Event_HL2Laser )
+	EVENT( EV_Weapon_HL2Charger,				idWeapon::Event_HL2Charger )
 	EVENT( EV_Weapon_HL2Lowered,				idWeapon::Event_HL2Lowered )
 	EVENT( EV_Weapon_HL2MissileAlive,			idWeapon::Event_HL2MissileAlive )
 	EVENT( EV_Weapon_HL2PhysPrimary,			idWeapon::Event_HL2PhysPrimary )
@@ -174,6 +244,12 @@ idWeapon::idWeapon() {
 	}
 	hl2BlastHandle			= -1;
 	hl2BeamStart			= 0;
+	for ( int i = 0; i < HL2_MAX_MUZZLE; i++ ) {
+		hl2Muzzle[ i ].handle = -1;
+		hl2Muzzle[ i ].endTime = 0;
+	}
+	hl2ChargerHandle = -1;
+	hl2LoadFlashHandle = -1;
 	for ( int i = 0; i < HL2_MAX_GLOWS; i++ ) {
 		hl2GlowHandle[ i ] = -1;
 	}
@@ -615,6 +691,7 @@ void idWeapon::Clear( void ) {
 	hl2LaserStart.Zero();
 	hl2LaserDot.Zero();
 	hl2Missile = NULL;
+	hl2MinLight = 0.0f;
 	hl2Gravity.Drop();
 	for ( int i = 0; i < HL2_BEAM_SEGMENTS; i++ ) {
 		if ( hl2BeamHandle[ i ] != -1 && gameRenderWorld ) {
@@ -630,6 +707,17 @@ void idWeapon::Clear( void ) {
 	memset( &hl2BlastEntity, 0, sizeof( hl2BlastEntity ) );
 	hl2BeamEnd = 0;
 	hl2BeamTarget.Zero();
+	FreeHL2Muzzle();
+	if ( hl2ChargerHandle != -1 && gameRenderWorld ) {
+		gameRenderWorld->FreeEntityDef( hl2ChargerHandle );
+	}
+	if ( hl2LoadFlashHandle != -1 && gameRenderWorld ) {
+		gameRenderWorld->FreeEntityDef( hl2LoadFlashHandle );
+	}
+	hl2ChargerHandle = hl2LoadFlashHandle = -1;
+	memset( &hl2ChargerBright, 0, sizeof( hl2ChargerBright ) );
+	memset( &hl2ChargerScale, 0, sizeof( hl2ChargerScale ) );
+	hl2LoadFlashStart = 0;
 	for ( int i = 0; i < HL2_MAX_GLOWS; i++ ) {
 		if ( hl2GlowHandle[ i ] != -1 && gameRenderWorld ) {
 			gameRenderWorld->FreeEntityDef( hl2GlowHandle[ i ] );
@@ -1208,6 +1296,7 @@ idWeapon::MuzzleFlashLight
 ================
 */
 void idWeapon::MuzzleFlashLight( void ) {
+	HL2MuzzleFlash();		// D3HL2: every shot that lights Doom's flash
 
 	if ( !lightOn && ( !g_muzzleFlash.GetBool() || !muzzleFlash.lightRadius[0] ) ) {
 		return;
@@ -2025,6 +2114,7 @@ void idWeapon::PresentWeapon( bool showViewModel ) {
 	// set the physics position and orientation
 	GetPhysics()->SetOrigin( viewWeaponOrigin );
 	GetPhysics()->SetAxis( viewWeaponAxis );
+	HL2UpdateMinLight();
 	UpdateVisuals();
 
 	// update the weapon script
@@ -2129,8 +2219,13 @@ void idWeapon::PresentWeapon( bool showViewModel ) {
 	UpdateHL2Laser();	// D3HL2
 	UpdateHL2Beam();
 	UpdateHL2Glows( showViewModel && !hide && status != WP_HOLSTERED && !IsHidden() );
+	UpdateHL2Muzzle( showViewModel && !hide && status != WP_HOLSTERED && !IsHidden() );
+	UpdateHL2Charger( showViewModel && !hide && status != WP_HOLSTERED && !IsHidden() );
 	if ( hl2Gravity.Holding() && owner ) {
 		hl2Gravity.Update( owner );
+	}
+	if ( owner && owner == gameLocal.GetLocalPlayer() && status != WP_HOLSTERED ) {
+		hl2Gravity.UpdateClaws( owner, this );	// only a view model with prongs_shut / prongs_open anims has claws
 	}
 }
 
@@ -2174,6 +2269,188 @@ void idWeapon::UpdateHL2Laser( void ) {
 		hl2DotHandle = gameRenderWorld->AddEntityDef( &hl2DotEntity );
 	} else {
 		gameRenderWorld->UpdateEntityDef( hl2DotHandle, &hl2DotEntity );
+	}
+}
+
+/*
+================
+idWeapon::HL2MuzzleFlash
+
+D3HL2: HL2's first person muzzle flash (c_te_legacytempents.cpp MuzzleFlash_<type>_Player), on the view model's
+"flash" joint (the "muzzle" attachment, x forward): five sprites in a row along the barrel, each a random one of
+effects/muzzleflash1..4 (combinemuzzle1..2 for the AR2), random roll, smaller further out, yellow-white, shown for
+the particle's die time but at least one frame. Weapon def key "hl2_muzzle": pistol, smg1, combine, shotgun, 357.
+The pistol's and the 357's smoke puffs are not drawn.
+================
+*/
+void idWeapon::HL2MuzzleFlash( void ) {
+	const char *type = weaponDef ? weaponDef->dict.GetString( "hl2_muzzle" ) : "";
+	if ( !*type || !g_muzzleFlash.GetBool() || owner == NULL || flashJointView == INVALID_JOINT ) {
+		return;
+	}
+	float spacing = 8.0f, minScale = 1.25f, maxScale = 1.5f, shrink = 6.0f, top = 8.0f, life = 0.025f;
+	int numMaterials = 4;
+	const char *material = "hl2/muzzle_muzzleflash%d";
+	if ( !idStr::Icmp( type, "combine" ) ) {
+		minScale = 2.0f; maxScale = 2.25f; shrink = 12.0f; top = 12.0f;
+		numMaterials = 2;
+		material = "hl2/muzzle_combinemuzzle%d";
+	} else if ( !idStr::Icmp( type, "pistol" ) ) {
+		spacing = 4.0f; minScale = 1.0f; maxScale = 1.25f; life = 0.01f;
+	} else if ( !idStr::Icmp( type, "357" ) ) {
+		life = 0.01f;
+	} else if ( !idStr::Icmp( type, "shotgun" ) ) {
+		life = 0.0001f;
+	}
+	idRandom &rnd = gameLocal.random;
+	const float scale = minScale + rnd.RandomFloat() * ( maxScale - minScale );
+	// one game frame at least: HL2 draws a particle once even when its die time is shorter than a frame
+	const int endTime = gameLocal.time + Max( (int)SEC2MS( life ), gameLocal.msec ) + 1;
+	for ( int i = 0; i < 5 && i < HL2_MAX_MUZZLE; i++ ) {
+		hl2MuzzleSprite_t &s = hl2Muzzle[ i ];
+		renderEntity_t &ent = s.ent;
+		memset( &ent, 0, sizeof( ent ) );
+		ent.hModel = renderModelManager->FindModel( "_sprite" );
+		ent.customShader = declManager->FindMaterial( va( material, 1 + rnd.RandomInt( numMaterials ) ) );
+		ent.noShadow = true;
+		ent.noSelfShadow = true;
+		// drawn with the view model (its fov and depth range: never inside a wall, as HL2's _noz sprites), sized down by
+		// HL2ViewModelScale so it shows as big as HL2 draws it with the world's fov (FormatViewModelAttachment)
+		ent.weaponDepthHack = true;
+		ent.allowSurfaceInViewID = owner->entityNumber + 1;
+		const int n = i + 1;
+		// m_uchStartSize is the half width
+		const float half = ( 6.0f + rnd.RandomFloat() * 2.0f ) * ( top - n ) / shrink * scale;
+		ent.shaderParms[ SHADERPARM_RED ] = 1.0f;
+		ent.shaderParms[ SHADERPARM_GREEN ] = 1.0f;
+		ent.shaderParms[ SHADERPARM_BLUE ] = ( 200 + rnd.RandomInt( 56 ) ) / 255.0f;
+		ent.shaderParms[ SHADERPARM_ALPHA ] = 1.0f;
+		s.width = half * 2.0f;
+		// the roll goes into the axis: _sprite is a quad in the entity's yz plane
+		ent.shaderParms[ 10 ] = rnd.RandomFloat() * 360.0f;
+		s.forward = n * spacing * scale;
+		s.endTime = endTime;
+	}
+	UpdateHL2Muzzle( true );
+}
+
+void idWeapon::UpdateHL2Muzzle( bool show ) {
+	for ( int i = 0; i < HL2_MAX_MUZZLE; i++ ) {
+		hl2MuzzleSprite_t &s = hl2Muzzle[ i ];
+		if ( !show || gameLocal.time >= s.endTime || !s.ent.hModel || flashJointView == INVALID_JOINT ) {
+			if ( s.handle != -1 ) {
+				gameRenderWorld->FreeEntityDef( s.handle );
+				s.handle = -1;
+			}
+			continue;
+		}
+		idVec3 origin;
+		idMat3 axis;
+		GetGlobalJointTransform( true, flashJointView, origin, axis );
+		s.ent.origin = origin + axis[ 0 ] * s.forward;
+		s.ent.shaderParms[ SHADERPARM_SPRITE_WIDTH ] = s.width / HL2ViewModelScale();
+		s.ent.shaderParms[ SHADERPARM_SPRITE_HEIGHT ] = s.ent.shaderParms[ SHADERPARM_SPRITE_WIDTH ];
+		s.ent.axis = idAngles( 0.0f, 0.0f, s.ent.shaderParms[ 10 ] ).ToMat3() * playerViewAxis;
+		s.ent.bounds = s.ent.hModel->Bounds( &s.ent );
+		if ( s.handle == -1 ) {
+			s.handle = gameRenderWorld->AddEntityDef( &s.ent );
+		} else {
+			gameRenderWorld->UpdateEntityDef( s.handle, &s.ent );
+		}
+	}
+}
+
+/*
+================
+idWeapon::Event_HL2Charger
+
+D3HL2: CWeaponCrossbow::SetChargerState from the crossbow script: 1 load (DoLoadEffect: a white blueflare1 flash,
+scale 0.2, brightness 128, fading out), 2 charge (the light_glow02 charger to brightness 32 and scale 0.025 in
+0.5 s), 3 ready (to 80 in 1 s, scale 0.1 in 0.5 s), 0 off. The charger is orange (255 128 0), additive, on the
+view model's bolt tip (att_bolt_start, BOLT_TIP_ATTACHMENT) and drawn without depth test (_noz)
+================
+*/
+void idWeapon::Event_HL2Charger( int state ) {
+	const int now = gameLocal.time;
+	switch ( state ) {
+	case 1:
+		hl2LoadFlashStart = now;
+		break;
+	case 2:
+		hl2ChargerBright.Set( 32.0f, now, 500 );
+		hl2ChargerScale.Set( 0.025f, now, 500 );
+		break;
+	case 3:
+		hl2ChargerBright.Set( 80.0f, now, 1000 );
+		hl2ChargerScale.Set( 0.1f, now, 500 );
+		break;
+	default:
+		hl2ChargerBright.Set( 0.0f, now, 0 );
+		break;
+	}
+}
+
+void idWeapon::UpdateHL2Charger( bool show ) {
+	jointHandle_t joint = animator.GetJointHandle( "att_bolt_start" );
+	const int now = gameLocal.time;
+	for ( int k = 0; k < 2; k++ ) {
+		renderEntity_t &ent = k ? hl2LoadFlashEnt : hl2ChargerEnt;
+		qhandle_t &handle = k ? hl2LoadFlashHandle : hl2ChargerHandle;
+		float bright, width;
+		const float r = 1.0f, g = k ? 1.0f : 0.5f, b = k ? 1.0f : 0.0f;
+		if ( k ) {
+			// FadeOutFromSpawn: brightness down from 128 at about 400 a second
+			bright = hl2LoadFlashStart ? 128.0f - MS2SEC( now - hl2LoadFlashStart ) * 400.0f : 0.0f;
+			width = 0.2f * 64.0f;
+		} else {
+			bright = hl2ChargerBright.Get( now );
+			width = hl2ChargerScale.Get( now ) * 128.0f;
+		}
+		if ( !show || joint == INVALID_JOINT || bright <= 0.0f || width <= 0.0f || owner == NULL ) {
+			if ( handle != -1 ) {
+				gameRenderWorld->FreeEntityDef( handle );
+				handle = -1;
+			}
+			continue;
+		}
+		if ( handle == -1 ) {
+			memset( &ent, 0, sizeof( ent ) );
+			ent.hModel = renderModelManager->FindModel( "_sprite" );
+			ent.customShader = declManager->FindMaterial( k ? "hl2/xbow_blast" : "hl2/xbow_charger" );
+			ent.noShadow = true;
+			ent.noSelfShadow = true;
+			ent.weaponDepthHack = true;
+			ent.allowSurfaceInViewID = owner->entityNumber + 1;
+		}
+		idVec3 origin;
+		idMat3 axis;
+		GetGlobalJointTransform( true, joint, origin, axis );
+		ent.origin = origin;
+		ent.axis = playerViewAxis;
+		const float level = bright / 255.0f;
+		width /= HL2ViewModelScale();
+		ent.shaderParms[ SHADERPARM_RED ] = r * level;
+		ent.shaderParms[ SHADERPARM_GREEN ] = g * level;
+		ent.shaderParms[ SHADERPARM_BLUE ] = b * level;
+		ent.shaderParms[ SHADERPARM_ALPHA ] = 1.0f;
+		ent.shaderParms[ SHADERPARM_SPRITE_WIDTH ] = width;
+		ent.shaderParms[ SHADERPARM_SPRITE_HEIGHT ] = width;
+		ent.bounds = ent.hModel->Bounds( &ent );
+		if ( handle == -1 ) {
+			handle = gameRenderWorld->AddEntityDef( &ent );
+		} else {
+			gameRenderWorld->UpdateEntityDef( handle, &ent );
+		}
+	}
+}
+
+void idWeapon::FreeHL2Muzzle( void ) {
+	for ( int i = 0; i < HL2_MAX_MUZZLE; i++ ) {
+		if ( hl2Muzzle[ i ].handle != -1 && gameRenderWorld ) {
+			gameRenderWorld->FreeEntityDef( hl2Muzzle[ i ].handle );
+		}
+		hl2Muzzle[ i ].handle = -1;
+		hl2Muzzle[ i ].endTime = 0;
 	}
 }
 
@@ -2269,6 +2546,7 @@ void idWeapon::Event_HL2Laser( int on ) {
 
 void idWeapon::Event_HL2PhysPrimary( void ) {
 	int result = owner ? hl2Gravity.Primary( owner ) : 0;
+	hl2Gravity.ClawsAfterPrimary( result );
 	if ( result != idHL2GravityGun::PRIMARY_DRYFIRE ) {
 		StartHL2Beam( hl2Gravity.EffectPos() );
 	}
@@ -2400,6 +2678,14 @@ appears where a world point at the same depth but tan( fov / 2 ) / tan( r_weapon
 view centre would be. Returns that world point, where the joint is on screen (beam start, brass).
 ================
 */
+float idWeapon::HL2ViewModelScale( void ) const {
+	float weaponFov = cvarSystem->GetCVarFloat( "r_weaponFov" );
+	if ( weaponFov <= 0.0f || !owner ) {
+		return 1.0f;
+	}
+	return idMath::Tan( DEG2RAD( owner->CalcFov( true ) ) * 0.5f ) / idMath::Tan( DEG2RAD( weaponFov ) * 0.5f );
+}
+
 idVec3 idWeapon::HL2ViewModelPoint( const idVec3 &point ) const {
 	idVec3 local = ( point - playerViewOrigin ) * playerViewAxis.Transpose();
 	float weaponFov = cvarSystem->GetCVarFloat( "r_weaponFov" );
@@ -2412,7 +2698,9 @@ idVec3 idWeapon::HL2ViewModelPoint( const idVec3 &point ) const {
 }
 
 void idWeapon::Event_HL2PhysSecondary( void ) {
-	idThread::ReturnInt( owner ? hl2Gravity.Secondary( owner ) : 0 );
+	int result = owner ? hl2Gravity.Secondary( owner ) : 0;
+	hl2Gravity.ClawsAfterSecondary( result );
+	idThread::ReturnInt( result );
 }
 
 void idWeapon::Event_HL2PhysHolding( void ) {

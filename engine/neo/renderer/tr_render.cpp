@@ -796,6 +796,13 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 		lightColor[1] = backEnd.lightScale * lightRegs[ lightStage->color.registers[1] ];
 		lightColor[2] = backEnd.lightScale * lightRegs[ lightStage->color.registers[2] ];
 		lightColor[3] = lightRegs[ lightStage->color.registers[3] ];
+		// D3HL2: a dissolving body goes dark (C_EntityDissolve fades the model's colour to black)
+		if ( surf->space->hl2Darken > 0.0f ) {
+			const float lit = 1.0f - Min( surf->space->hl2Darken, 1.0f );
+			lightColor[0] *= lit;
+			lightColor[1] *= lit;
+			lightColor[2] *= lit;
+		}
 
 		// go through the individual stages
 		for ( int surfaceStageNum = 0 ; surfaceStageNum < surfaceShader->GetNumStages() ; surfaceStageNum++ ) {

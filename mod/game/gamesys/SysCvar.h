@@ -71,6 +71,7 @@ extern idCVar	hud_fastswitch;
 extern idCVar	g_hl2ViewEffects;
 extern idCVar	g_hl2ViewModelLag;
 extern idCVar	g_hl2ViewModelLagMax;
+extern idCVar	g_hl2ViewModelMinLight;
 extern idCVar	g_hl2Movement;
 extern idCVar	g_hl2HideHud;
 extern idCVar	g_damageScale;

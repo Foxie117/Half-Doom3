@@ -558,7 +558,15 @@ WEAPONS = [
          sounds={'fire': [(1, 'hl2_weapon_crossbow_boltfly')], 'reload': [(29, 'hl2_weapon_crossbow_boltelectrify')]},
          # the loaded bolt glows (BOLT_SKIN_GLOW): on at the reload's EVENT_WEAPON_THROW (DoLoadEffect), off with
          # the shot (CHARGER_STATE_DISCHARGE); weapon_hl2_crossbow.script BoltGlow / BoltDischarge
-         frame_cmds={'fire': [(1, 'object_call BoltDischarge')], 'reload': [(29, 'object_call BoltGlow')]},
+         # the charger sprite (SetChargerState) at the reload's and the draw's events: 3005 load (29), 3013 charge
+         # (reload 36, draw 15), 3016 ready (reload 55: the script ends the anim before its last frame, draw 29); off with the shot and when put away
+         # (the script plays fire1..3 as well: each needs the discharge)
+         frame_cmds={'fire': [(1, 'object_call BoltDischarge')], 'fire1': [(1, 'object_call BoltDischarge')],
+                     'fire2': [(1, 'object_call BoltDischarge')], 'fire3': [(1, 'object_call BoltDischarge')],
+                     'reload': [(29, 'object_call ChargerLoad'), (36, 'object_call ChargerCharge'),
+                                (55, 'object_call ChargerReady')],
+                     'raise': [(15, 'object_call RaiseCharge'), (29, 'object_call RaiseReady')],
+                     'putaway': [(1, 'object_call BoltDischarge')]},
          extra=CROSSBOW_BOLT),
     dict(doom='rocketlauncher', hl2='rpg', mesh='v_rpg', script='weapon_hl2_rpg', bucket=4, pos=1,
          name='RPG\\n(ROCKET PROPELLED GRENADE)', ammo='ammo_rockets', clip=0, give=3,     # default_clip 3
@@ -577,7 +585,8 @@ WEAPONS = [
                'flashRadius': '0', 'hl2_beam_material': 'hl2/physbeam', 'hl2_blast_material': 'hl2/physblast', 'hl2_beam_width': '9.6',
                'hl2_beam_spark': 'bulletsmokeandspark.prt', 'hl2_glow1': 'att_fork1b models/hl2/sprites/glow04_16.ase 1 0.5 0 0.25 idle', 'hl2_glow2': 'att_fork1m models/hl2/sprites/glow04_16.ase 1 0.5 0 0.25 idle', 'hl2_glow3': 'att_fork1t models/hl2/sprites/glow04_16.ase 1 0.5 0 0.25 idle', 'hl2_glow4': 'att_fork2b models/hl2/sprites/glow04_16.ase 1 0.5 0 0.25 idle', 'hl2_glow5': 'att_fork2m models/hl2/sprites/glow04_16.ase 1 0.5 0 0.25 idle', 'hl2_glow6': 'att_fork2t models/hl2/sprites/glow04_16.ase 1 0.5 0 0.25 idle', 'hl2_glow7': 'barrel models/hl2/sprites/orangecore1_13.ase 1 1 1 0.5 idle', 'hl2_glow8': 'att_fork1b models/hl2/sprites/glow04_32.ase 1 0.5 0 0.25 hold', 'hl2_glow9': 'att_fork1m models/hl2/sprites/glow04_32.ase 1 0.5 0 0.25 hold', 'hl2_glow10': 'att_fork1t models/hl2/sprites/glow04_32.ase 1 0.5 0 0.25 hold', 'hl2_glow11': 'att_fork2b models/hl2/sprites/glow04_32.ase 1 0.5 0 0.25 hold', 'hl2_glow12': 'att_fork2m models/hl2/sprites/glow04_32.ase 1 0.5 0 0.25 hold', 'hl2_glow13': 'att_fork2t models/hl2/sprites/glow04_32.ase 1 0.5 0 0.25 hold', 'hl2_glow14': 'att_fork1t models/hl2/sprites/orangeflare1_16.ase 1 1 1 1 hold', 'hl2_glow15': 'att_fork2t models/hl2/sprites/orangeflare1_16.ase 1 1 1 1 hold', 'hl2_glow16': 'barrel models/hl2/sprites/orangecore1_26.ase 1 1 1 1 hold', },
          anims=[('raise', 'draw'), ('idle', 'idle'), ('hold', 'hold_idle'), ('punt', 'altfire'),
-                ('dryfire', 'fire'), ('putaway', 'holster')],
+                ('dryfire', 'fire'), ('putaway', 'holster'),
+                ('prongs_shut', 'prongsshut'), ('prongs_open', 'prongsopen')],     # claws: idHL2GravityGun::UpdateClaws
          extra='''
 // PuntNonVPhysics: creatures take 1 damage from a punt (DMG_CRUSH | DMG_PHYSGUN) and a shove
 entityDef damage_hl2_physcannon_punt {
@@ -641,6 +650,14 @@ def set_keys(body, keys):
         else:
             body = body[:body.rstrip().rfind('}')] + line + '\n}'
     return body
+
+
+def muzzle_type(mod, hl2):
+    """HL2's first person muzzle flash: the type in the fire sequences' muzzle event ("SMG1 MUZZLE", "357 muzzle"),
+    read by idWeapon::HL2MuzzleFlash; None for a weapon without one"""
+    path = os.path.join(mod, 'models', 'md5', 'weapons', 'hl2_%s_view' % hl2, 'sequences.txt')
+    m = re.search(r'\d+@[\d.]+:(\w+) muzzle\b', open(path).read(), re.I)
+    return m.group(1).lower() if m else None
 
 
 def sequences(mod, hl2):
@@ -726,6 +743,9 @@ def build_weapon(base, mod, spec, shaders):
     else:
         keys = dict(DOOM_EFFECTS_OFF)
         keys.update({'model_view': 'viewmodel_hl2_' + spec['hl2'], 'weapon_scriptobject': spec['script']})
+        muzzle = muzzle_type(mod, spec['hl2'])
+        if muzzle:
+            keys['hl2_muzzle'] = muzzle
     keys.update({
         'hl2_bucket': str(spec['bucket']), 'hl2_bucket_position': str(spec['pos']), 'hl2_name': spec['name'],
     })
@@ -873,6 +893,7 @@ def build_events_script(base, mod):
                         'scriptEvent\tfloat\thl2OwnerCrouched();\n'
                         'scriptEvent\tvoid\thl2Zoom( float fov, float seconds );\n'
                         'scriptEvent\tvoid\thl2Laser( float on );\n'
+                        'scriptEvent\tvoid\thl2Charger( float state );\n'
                         'scriptEvent\tfloat\thl2MissileAlive();\n'
                         'scriptEvent\tfloat\thl2Lowered();\n'
                         'scriptEvent\tfloat\thl2PhysPrimary();\n'
@@ -888,7 +909,7 @@ def build_events_script(base, mod):
 SHOTGUN_KEYS = {'inv_ammo_shells': '6', 'model_view': 'viewmodel_hl2_shotgun', 'def_projectile': 'projectile_hl2_buckshot',
                 'hl2_bucket': '3', 'hl2_bucket_position': '0', 'hl2_name': 'SHOTGUN', 'clipSize': '6', 'lowAmmo': '1',
                 'recoilTime': '200', 'recoilAngles': '-1.5 0 0', 'hide_distance': '0', 'hl2_lower': '1', 'smoke_muzzle': '',
-                'ejectBrassDelay': '500', 'spread': '5', 'num_pellets': '7', 'num_pellets_double': '12'}
+                'ejectBrassDelay': '500', 'spread': '5', 'num_pellets': '7', 'num_pellets_double': '12', 'hl2_muzzle': 'shotgun'}
 SHOTGUN_MODEL = '''// HL2 v_shotgun sequences (30 fps). HL2 plays these sounds from code at the start of
 // PrimaryAttack, Pump, Reload and DryFire; here they sit on the first frame of each anim.
 // The shell is ejected by idWeapon after "ejectBrassDelay", see weapon_shotgun.

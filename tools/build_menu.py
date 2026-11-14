@@ -97,7 +97,7 @@ def chapter_loadouts():
 # Keyboard tab: section, (label, Doom bind)
 BINDS = [
     ('MOVEMENT', [('Move forward', '_forward'), ('Move back', '_back'), ('Move left (strafe)', '_moveLeft'),
-                  ('Move right (strafe)', '_moveRight'), ('Sprint (Move Quickly)', '_speed'), ('Jump', '_moveUp'),
+                  ('Move right (strafe)', '_moveRight'), ('Sprint (Move Quickly)', '_speed'), ('Walk (Move Slowly)', '_button6'), ('Jump', '_moveUp'),
                   ('Duck', '_moveDown'), ('Turn left', '_left'), ('Turn right', '_right'),
                   ('Look up', '_lookUp'), ('Look down', '_lookDown')]),
     ('COMBAT', [('Primary attack', '_attack'), ('Secondary attack', '_button5'), ('Reload weapon', '_impulse13'),
@@ -1132,6 +1132,7 @@ def default_cfg(base, mod):
                     text = z.read('default.cfg').decode('latin1')
                     break
     text, n = re.subn(r'(?im)^(bind\s+MOUSE2\s+)\S+', r'\g<1>_button5', text)
+    text = re.sub(r'(?im)^(bind\s+ALT\s+)\S+', r'\g<1>_button6', text)     # HL2's +walk; Doom had strafe there
     assert n == 1
     with open(os.path.join(mod, 'default.cfg'), 'w', encoding='latin1', newline='') as f:
         f.write(text)

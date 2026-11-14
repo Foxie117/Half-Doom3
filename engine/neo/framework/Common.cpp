@@ -3364,6 +3364,7 @@ void idCommonLocal::InitGame( void ) {
 		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "s_restart\n" );
 		cmdSystem->ExecuteCommandBuffer();
 	}
+	com_machineSpec.ClearModified();	// D3HL2: the options menu applies the preset only when it changes (Session_menu.cpp)
 }
 
 /*

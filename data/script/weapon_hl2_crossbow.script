@@ -10,6 +10,9 @@ one-bolt clip once the fire anim is over (m_bMustReload + HasWeaponIdleTimeElaps
 - the loaded bolt glows (BOLT_SKIN_GLOW, skins/hl2/crossbow_bolt_glow): the reload anim turns it on where HL2's
   EVENT_WEAPON_THROW does (DoLoadEffect), the fire anim off (CHARGER_STATE_DISCHARGE), both by frame commands
   (object_call); raising the crossbow shows it as loaded or not (Deploy)
+- the charger glow on the bolt tip (SetChargerState): hl2Charger( 1 load, 2 charge, 3 ready, 0 off ) from the
+  reload's and the draw's frame commands; the draw's only with a bolt in (the reload's run before Doom counts the
+  bolt into the clip at the anim's end)
 
 ***********************************************************************/
 
@@ -21,6 +24,11 @@ object weapon_hl2_crossbow : weapon_hl2_gun {
 	void		UpdateSkin();
 	void		BoltGlow();
 	void		BoltDischarge();
+	void		ChargerLoad();
+	void		ChargerCharge();
+	void		ChargerReady();
+	void		RaiseCharge();
+	void		RaiseReady();
 };
 
 void weapon_hl2_crossbow::UpdateSkin() {
@@ -37,6 +45,32 @@ void weapon_hl2_crossbow::BoltGlow() {
 
 void weapon_hl2_crossbow::BoltDischarge() {
 	setSkin( "" );
+	hl2Charger( 0 );
+}
+
+void weapon_hl2_crossbow::ChargerLoad() {
+	BoltGlow();
+	hl2Charger( 1 );
+}
+
+void weapon_hl2_crossbow::ChargerCharge() {
+	hl2Charger( 2 );
+}
+
+void weapon_hl2_crossbow::ChargerReady() {
+	hl2Charger( 3 );
+}
+
+void weapon_hl2_crossbow::RaiseCharge() {
+	if ( ammoInClip() > 0 ) {
+		hl2Charger( 2 );
+	}
+}
+
+void weapon_hl2_crossbow::RaiseReady() {
+	if ( ammoInClip() > 0 ) {
+		hl2Charger( 3 );
+	}
 }
 
 void weapon_hl2_crossbow::AltFire() {

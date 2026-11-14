@@ -10,7 +10,7 @@ VTF decoding: vtf.py. Per material it writes into <mod_dir>/<d3_prefix>/:
   <name>_s.tga      specular: the phong mask (normal map alpha, or base alpha with $basemapalphaphongmask)
                     scaled by $phongboost
   <name>_glow.tga   $selfillum: base RGB masked by base alpha, added on top
-plus an add stage of the diffuse map scaled by AMBIENT.
+plus an add stage of the diffuse map scaled by AMBIENT (shaderParm 10, set by the game).
 and a material named <d3_prefix>/<name> into <mod_dir>/materials/<mtr_name>.mtr.
 """
 import os
@@ -24,8 +24,10 @@ import vtf
 
 
 # Source lights models with an ambient cube even in the dark; Doom 3 lights them only with level lights,
-# which leaves view weapons black in shadow. This much of the diffuse map is added as a stand-in.
-AMBIENT = 0.15
+# which leaves view weapons black in shadow. This much of the diffuse map is added as a stand-in: shaderParm 10, which
+# the game raises where the lights around the player are weak (idWeapon::HL2UpdateMinLight); 0 on other entities.
+AMBIENT = 'parm10'
+WORLD_AMBIENT = 0.15
 
 
 def parse_vmt(path):
@@ -105,7 +107,9 @@ def convert(hl2_root, mod_dir, prefix, vmt_rel, tmp_dir):
         Image.fromarray(spec).save(os.path.join(out_dir, name + '_s.tga'))
         stages.append('\tspecularmap\t%s/%s_s.tga' % (prefix, name))
 
-    stages.append('\t{\n\t\tblend\tadd\n\t\tmap\t%s/%s_d.tga\n\t\trgb\t%g\n\t}' % (prefix, name, AMBIENT))
+    # view models (models/weapons/...) take the game's parm; projectiles and world models keep a fixed add
+    ambient = AMBIENT if prefix.startswith('models/weapons/') else '%g' % WORLD_AMBIENT
+    stages.append('\t{\n\t\tblend\tadd\n\t\tmap\t%s/%s_d.tga\n\t\trgb\t%s\n\t}' % (prefix, name, ambient))
 
     # v_shotgun sets $selfillum with an all-zero alpha: skip an empty pass
     if vmt.get('$selfillum') == '1' and base[..., 3].max() > 8:

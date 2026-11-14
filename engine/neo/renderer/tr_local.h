@@ -359,6 +359,7 @@ typedef struct viewEntity_s {
 	idScreenRect		scissorRect;
 
 	bool				weaponDepthHack;
+	float				hl2Darken;		// D3HL2: renderEntity_t::hl2Darken
 	float				modelDepthHack;
 
 	float				modelMatrix[16];		// local coords to global coords

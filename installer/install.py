@@ -1,11 +1,13 @@
 """Half Doom 3 installer: builds the mod from the player's own Doom 3 and Half-Life 2.
 
 Window:   HalfDoom3-Setup.exe
+Update:   HalfDoom3-Setup.exe --update <install dir>     (the launcher runs this; the paths come from install.ini)
 Scripted: HalfDoom3-Setup.exe --doom <dir> --hl2 <dir> --out <dir>
 
 Nothing of either game is shipped. The games are only read; everything goes into the install folder, which then runs from anywhere.
 """
 import argparse
+import configparser
 import os
 import shutil
 import subprocess
@@ -19,10 +21,14 @@ HERE = sys._MEIPASS if FROZEN else os.path.dirname(os.path.dirname(os.path.abspa
 PAYLOAD = os.path.join(HERE, 'payload')
 ART = os.path.join(HERE, 'art') if FROZEN else os.path.join(HERE, 'installer', 'art')
 sys.path.insert(0, os.path.join(HERE, 'tools'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hd3version     # noqa: E402
 
 STEAM_DOOM = r'C:\Program Files (x86)\Steam\steamapps\common\Doom 3'
 STEAM_HL2 = r'C:\Program Files (x86)\Steam\steamapps\common\Half-Life 2'
 GAME_EXE = 'HalfDoom3.exe'
+LAUNCHER_EXE = 'HalfDoom3Launcher.exe'
+INSTALL_INI = 'install.ini'
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 # the icon's colours
@@ -72,8 +78,29 @@ def copy_base(doom, out):
                 shutil.copyfile(src, dst)
 
 
+def read_install(out):
+    """(doom, hl2) recorded by an earlier install of this folder, or empty strings"""
+    ini = configparser.ConfigParser()
+    ini.read(os.path.join(out, INSTALL_INI), encoding='utf-8')
+    return ini.get('install', 'doom', fallback=''), ini.get('install', 'hl2', fallback='')
+
+
+def write_install(out, doom, hl2):
+    """what the launcher's updater needs: the version and the games this folder was built from"""
+    ini = configparser.ConfigParser()
+    ini['install'] = {'version': hd3version.VERSION, 'doom': os.path.abspath(doom), 'hl2': os.path.abspath(hl2)}
+    with open(os.path.join(out, INSTALL_INI), 'w', encoding='utf-8') as f:
+        ini.write(f)
+
+
+def start_exe(out):
+    """the launcher when the install has one, else the game"""
+    launcher = os.path.join(out, LAUNCHER_EXE)
+    return launcher if os.path.exists(launcher) else os.path.join(out, GAME_EXE)
+
+
 def desktop_shortcut(out):
-    exe = os.path.join(out, GAME_EXE).replace("'", "''")
+    exe = start_exe(out).replace("'", "''")
     folder = out.replace("'", "''")
     script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop') + '\\Half Doom 3.lnk');"
               "$s.TargetPath = '%s'; $s.WorkingDirectory = '%s'; $s.Save()" % (exe, folder))
@@ -98,17 +125,18 @@ def install(doom, hl2, out, log=print):
         for f in os.listdir(os.path.join(PAYLOAD, 'game')):
             shutil.copy2(os.path.join(PAYLOAD, 'game', f), out)
         copy_base(doom, out)
+        write_install(out, doom, hl2)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     log('Done.')
 
 
-def gui():
+def gui(update=None):
     import tkinter as tk
     from tkinter import filedialog, font, messagebox, ttk
 
     root = tk.Tk()
-    root.title('Half Doom 3 Setup')
+    root.title('Half Doom 3 Update' if update else 'Half Doom 3 Setup')
     root.geometry('640x520')
     root.resizable(False, False)
     root.configure(bg=BG)
@@ -138,9 +166,14 @@ def gui():
         return b
 
     fields = {}
+    old_doom, old_hl2 = read_install(update) if update else ('', '')
     rows = (('doom', 'Doom 3', 'Original 2004 game, patch 1.3.1. Not BFG Edition.', STEAM_DOOM),
             ('hl2', 'Half-Life 2', 'Steam beta branch steam_legacy.', STEAM_HL2),
             ('out', 'Install to', 'Needs about 1.8 GB.', os.path.join(os.path.expanduser('~'), 'Games', 'Half Doom 3')))
+    if update:
+        rows = ((rows[0][0], rows[0][1], rows[0][2], old_doom or STEAM_DOOM),
+                (rows[1][0], rows[1][1], rows[1][2], old_hl2 or STEAM_HL2),
+                ('out', 'Update', 'The installed folder: settings and saves stay.', update))
     for i, (key, label, hint, default) in enumerate(rows):
         head = tk.Frame(panel, bg=BG)
         head.grid(row=i * 2, column=0, columnspan=2, sticky='we', pady=(8 if i else 0, 2))
@@ -158,7 +191,7 @@ def gui():
                 v.set(d.replace('/', '\\'))
         flat_button(panel, 'Browse', browse).grid(row=i * 2 + 1, column=1, sticky='ns')
 
-    shortcut = tk.BooleanVar(value=True)
+    shortcut = tk.BooleanVar(value=not update)
     tk.Checkbutton(panel, text='Desktop shortcut', variable=shortcut, font=small, bg=BG, fg=TEXT, selectcolor=FIELD,
                    activebackground=BG, activeforeground=TEXT, bd=0, highlightthickness=0).grid(
         row=6, column=0, sticky='w', pady=(8, 0))
@@ -169,7 +202,7 @@ def gui():
                     lightcolor=ORANGE, darkcolor=ORANGE, thickness=8)
     bar = ttk.Progressbar(panel, style='HD3.Horizontal.TProgressbar', maximum=BUILD_STEPS + 1, value=0)
     bar.grid(row=7, column=0, columnspan=2, sticky='we', pady=(12, 4))
-    status = tk.Label(panel, text='Ready.', font=mono, bg=BG, fg=DIM, anchor='w')
+    status = tk.Label(panel, text='Ready to update to %s.' % hd3version.pretty(hd3version.VERSION) if update else 'Ready.', font=mono, bg=BG, fg=DIM, anchor='w')
     status.grid(row=8, column=0, columnspan=2, sticky='we')
 
     foot = tk.Frame(root, bg=BG)
@@ -194,29 +227,33 @@ def gui():
             pass
 
     def play(out):
-        subprocess.Popen([os.path.join(out, GAME_EXE)], cwd=out)
+        from launcher import start     # clears the one-file exe's DLL folder and variables for the child
+        start([start_exe(out)], out)
         root.destroy()
 
     def run():
         doom, hl2, out = (fields[k].get().strip() for k in ('doom', 'hl2', 'out'))
         err = check_doom(doom) or check_hl2(hl2)
+        from launcher import game_running
+        if not err and game_running(os.path.join(out, GAME_EXE)):
+            err = 'Half Doom 3 is running from this folder. Close the game first.'
         if err:
             messagebox.showerror('Half Doom 3', err)
             return
         if not hl2_legacy(hl2) and not messagebox.askyesno(
                 'Half Doom 3', 'This Half-Life 2 is not the Steam Legacy version.\nIn Steam choose the beta branch steam_legacy.\n\nContinue anyway?'):
             return
-        button.configure(state='disabled', text='Installing...')
+        button.configure(state='disabled', text='Updating...' if update else 'Installing...')
         Out.steps = 0
 
         def done():
             bar.configure(value=BUILD_STEPS + 1)
-            status.configure(text='Installed to ' + out)
+            status.configure(text=('Updated: ' if update else 'Installed to ') + out)
             button.configure(state='normal', text='Play', command=lambda: play(out))
 
         def failed(text):
             status.configure(text='Installation failed.')
-            button.configure(state='normal', text='Install')
+            button.configure(state='normal', text='Update' if update else 'Install')
             messagebox.showerror('Half Doom 3', text)
 
         def work():
@@ -231,7 +268,7 @@ def gui():
                 root.after(0, lambda: failed(text[-900:]))
         threading.Thread(target=work, daemon=True).start()
 
-    button = flat_button(foot, 'Install', run, primary=True, f=bold)
+    button = flat_button(foot, 'Update' if update else 'Install', run, primary=True, f=bold)
     button.pack(side='right')
     root.mainloop()
 
@@ -241,6 +278,7 @@ def main():
     p.add_argument('--doom')
     p.add_argument('--hl2')
     p.add_argument('--out')
+    p.add_argument('--update', help='install folder to update (from the launcher)')
     a = p.parse_args()
     if a.doom and a.hl2 and a.out:
         # the windowed exe has no stderr: a failure goes to a file next to the install
@@ -251,7 +289,7 @@ def main():
                 f.write(traceback.format_exc())
             raise
     else:
-        gui()
+        gui(os.path.abspath(a.update) if a.update else None)
 
 
 if __name__ == '__main__':

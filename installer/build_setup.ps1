@@ -22,6 +22,11 @@ Copy-Item "$Build\mod\Release\d3hl2.dll" "$payload\game"
 foreach ($d in 'SDL2.dll', 'OpenAL32.dll', 'libcurl-4.dll') {
     Copy-Item (Get-ChildItem $Libs -Recurse -Filter $d | Select-Object -First 1).FullName "$payload\game"
 }
+# the launcher goes into the install next to the game
+Push-Location $PSScriptRoot
+& $Python -m PyInstaller --noconfirm --onefile --windowed --name HalfDoom3Launcher --icon "$PSScriptRoot\art\icon.ico" --distpath "$payload\game" --workpath "$Build\pyl" --specpath "$Build\pyl" `
+    --add-data "$PSScriptRoot\art;art" launcher.py
+Pop-Location
 $ffmpeg = & $Python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
 Copy-Item $ffmpeg "$payload\ffmpeg.exe"
 

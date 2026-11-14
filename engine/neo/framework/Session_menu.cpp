@@ -1057,6 +1057,22 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 			//Backup the language so we can restore it after defaults.
 			idStr lang = cvarSystem->GetCVarString("sys_lang");
 
+			if ( !idStr::Icmp( "execMachineSpec", args.Argv( icmd ) ) ) {
+				// D3HL2: Advanced's OK runs this every time; only a changed preset applies, and it keeps what has its own
+				// field in Options (resolution, antialiasing, blood, double vision), as the launcher does
+				icmd++;
+				if ( com_machineSpec.IsModified() ) {
+					int samples = cvarSystem->GetCVarInteger( "r_multiSamples" );
+					bool decals = cvarSystem->GetCVarBool( "g_decals" );
+					bool doubleVision = cvarSystem->GetCVarBool( "g_doubleVision" );
+					cmdSystem->BufferCommandText( CMD_EXEC_NOW, "execMachineSpec nores\n" );
+					cvarSystem->SetCVarInteger( "r_multiSamples", samples );
+					cvarSystem->SetCVarBool( "g_decals", decals );
+					cvarSystem->SetCVarBool( "g_doubleVision", doubleVision );
+					com_machineSpec.ClearModified();
+				}
+				continue;
+			}
 			cmdSystem->BufferCommandText( CMD_EXEC_NOW, args.Argv( icmd++ ) );
 			if ( idStr::Icmp( "cvar_restart", args.Argv( icmd - 1 ) ) == 0 ) {
 				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "exec default.cfg" );

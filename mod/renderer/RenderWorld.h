@@ -160,6 +160,7 @@ typedef struct renderEntity_s {
 	int						forceUpdate;			// force an update (NOTE: not a bool to keep this struct a multiple of 4 bytes)
 	int						timeGroup;
 	int						xrayIndex;
+	float					hl2Darken;				// D3HL2: 0..1, light on the entity's surfaces fades to black (AR2 dissolve)
 } renderEntity_t;
 
 

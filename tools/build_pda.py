@@ -5,6 +5,7 @@ Usage: build_pda.py <doom3 base dir> <mod dir>
 The block in Doom's gui is hand made: per weapon slot N a WeapIconN strip icon, a WeapIconNBig picture, the WeapTitleN and
 WeapTextN texts and the name shown on hover. Icons are the selector's (tools/build_selector.py, wicon_<slot>). The
 Soul Cube stays: HL2 has nothing like it. Slot 11 was Doom's flashlight, here the crowbar: the HL2 flashlight is the suit's.
+A 12th cell at the strip's end is the fists (add_fists).
 """
 import glob
 import os
@@ -265,8 +266,79 @@ def steam(text, mod):
         text = restyle(text, name, bordersize='1', bordercolor=STEAM_LIGHT, textalign='1', textaligny='0')
 
     # the weapon strip's cells, Doom's images are gone
-    for n in range(1, 12):
+    for n in range(1, 13):        # 12: the fists' cell (add_fists)
         text = restyle(text, 'WeapIconBG%d' % n, bordersize='1', bordercolor=STEAM_DARK)
+    return text
+
+
+
+FISTS = ('FISTS', 'Fists', 'Bare hands, until something better turns up. Primary fire punches.')
+FISTS_SHOWN = '("gui::weapon14" >= 1 || "gui::weapon15" >= 1)'      # weapon_hl2_fists, weapon_hl2_fists_hev
+
+
+def add_fists(text, mod):
+    """Doom's strip has a cell per weapon slot, all taken: a 12th cell at its end for the fists (weapon_hl2_fists and,
+    with the suit, weapon_hl2_fists_hev), cloned from the Soul Cube's (slot 9, 40 wide), a 12th info panel, every
+    cell's click script told about the new one, and the strip one scroll step longer"""
+    # every click script lists cells and panels 1..11: add 12 (off) after 11
+    for prop, off in (('Weap%d::visible', '"0"'), ('WeapIcon%d::weaponon', '"0"'),
+                      ('WeapIconBG%d::backcolor', '"0.584 0.533 0.192 0"')):
+        text = re.sub(r'(\n([ \t]*)set "%s" "[^"]*" ;[ \t]*)' % re.escape(prop % 11),
+                      lambda m: m.group(1) + '\n' + m.group(2) + 'set "%s" %s ;' % (prop % 12, off), text)
+
+    a, b = window_span(text, 'WeapIconBG9')
+    cell = text[a:b]
+    # in the clone, cell 9's entries become 12's and 12's (just added, off) become 9's
+    for name in ('Weap', 'WeapIcon', 'WeapIconBG'):
+        cell = cell.replace('"%s9::' % name, '"@@%s::' % name).replace('"%s12::' % name, '"%s9::' % name)
+        cell = cell.replace('"@@%s::' % name, '"%s12::' % name)
+    cell = re.sub(r'windowDef (WeapIconBG|WeapIcon|NoWeap)9\b', r'windowDef \g<1>12', cell)
+    cell = re.sub(r'rect\s+754,1,40,40', 'rect\t797,1,40,40', cell, count=1)
+    cell = cell.replace('("gui::weapon9" >= 1)', FISTS_SHOWN)
+    cell = cell.replace('("gui::weapon9" == 0)', '("gui::weapon14" == 0 && "gui::weapon15" == 0)')
+    cell = re.sub(r'set "TextWeapName::text" "[^"]*"', 'set "TextWeapName::text" "%s"' % FISTS[0], cell)
+    image = '%s/wicon_14' % ASSETS
+    size = Image.open(os.path.join(mod, image + '.tga')).size
+    i = cell.index('windowDef WeapIcon12')
+    cell = cell[:i] + set_icon(cell[i:], image, size)
+    text = text[:b] + '\n\t\t\t' + cell + text[b:]
+
+    a, b = window_span(text, 'Weap9')
+    panel = text[a:b]
+    panel = re.sub(r'windowDef (Weap|WeapIcon|WeapTitle|WeapText)9\b', r'windowDef \g<1>12', panel)
+    panel = panel.replace('windowDef WeapIcon129Big', 'windowDef WeapIcon12Big')
+    panel = re.sub(r'windowDef WeapIcon9Big', 'windowDef WeapIcon12Big', panel)
+    i = panel.index('windowDef WeapIcon12Big')
+    panel = panel[:i] + set_icon(panel[i:], image, size)
+    i = panel.index('windowDef WeapTitle12')
+    panel = panel[:i] + re.sub(r'text\s+"[^"]*"', 'text\t"%s"' % FISTS[1], panel[i:], count=1)
+    i = panel.index('windowDef WeapText12')
+    panel = panel[:i] + re.sub(r'text\s+"[^"]*"', 'text\t"%s"' % FISTS[2], panel[i:], count=1)
+    text = text[:b] + '\n\t\t' + panel + text[b:]
+
+    # the strip: 43 wider, one more scroll stop at -545 (Doom's last was -502, location 11)
+    text = re.sub(r'(windowDef WeapStrip\s*\{\s*rect\s+0,1,)800(,44)', r'\g<1>843\2', text)
+    text = text.replace('1 800 44"', '1 843 44"').replace('"0 1 793 44"', '"0 1 836 44"')
+    a, b = window_span(text, 'weaponBtnRight')
+    right = text[a:b]
+    # the last stop (location 11) now steps on to 12 at -545; 12 stays
+    m = re.search(r'if \("weaponBtnLeft::weaploc" == 11\) \{[^}]*\}', right)
+    assert m, 'right button script'
+    right = (right[:m.start()] + 'if ("weaponBtnLeft::weaploc" == 11) { localSound "guisounds_ping2" ; '
+             'set "weapstrip::rect" "-545 1 843 44" ; set "weaponBtnLeft::weaploc" "12" ; }\n\t\t\t'
+             'if ("weaponBtnLeft::weaploc" == 12) { localSound "guisounds_clickstatic2" ; '
+             'set "weapstrip::rect" "-545 1 843 44" ; set "weaponBtnLeft::weaploc" "12" ; }' + right[m.end():])
+    assert '"12" ;' in right, 'right button script'
+    text = text[:a] + right + text[b:]
+    a, b = window_span(text, 'weaponBtnLeft')
+    left = text[a:b]
+    m = re.search(r'\n([ \t]*)if \("weaponBtnLeft::weaploc" == 11\) \{', left)
+    assert m, 'left button script'
+    ind = m.group(1)
+    left = left[:m.start()] + ('\n%sif ("weaponBtnLeft::weaploc" == 12) { \n%s\tlocalSound\t"guisounds_ping2" ;\n'
+                               '%s\tset "weapstrip::rect" "-502 1 843 44" ;\n%s\tset "weaponBtnLeft::weaploc" "11" ;\n%s}'
+                               % (ind, ind, ind, ind, ind)) + left[m.start():]
+    text = text[:a] + left + text[b:]
     return text
 
 
@@ -293,6 +365,7 @@ def main(base, mod):
         text = edit_window(text, 'WeapText%d' % slot, lambda b: re.sub(r'text\s+"[^"]*"', 'text\t"%s"' % body, b, count=1))
     # the crowbar sits where the flashlight was, and is owned from the start: the inventory's slot 0
     text = text.replace('"gui::weapon11"', '"gui::weapon0"')
+    text = add_fists(text, mod)
     text = steam(text, mod)
     steam_scrollbar(mod)
     os.makedirs(os.path.join(mod, 'guis'), exist_ok=True)

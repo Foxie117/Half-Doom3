@@ -82,6 +82,7 @@ public:
 	void					SetConstraintPosition( const char *name, const idVec3 &pos );
 
 	idPhysics_AF *			GetPhysics( void ) { return &physicsObj; }
+	const idList<jointConversion_t> &HL2JointMods( void ) const { return jointMods; }	// D3HL2: body joints (dissolve)
 	const idPhysics_AF *	GetPhysics( void ) const { return &physicsObj; }
 	idBounds				GetBounds( void ) const;
 	bool					UpdateAnimation( void );

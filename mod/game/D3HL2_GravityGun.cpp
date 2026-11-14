@@ -1,6 +1,7 @@
 // D3HL2: Half-Life 2 gravity gun, see D3HL2_GravityGun.h
 
 #include "sys/platform.h"
+#include "idlib/geometry/JointTransform.h"
 #include "gamesys/SysCvar.h"
 #include "ai/AI.h"
 #include "Player.h"
@@ -24,13 +25,23 @@ static const float	PHYSCANNON_CONE			= 0.97f;	// physcannon_cone
 static const float	D3_MASS_PER_KG			= 10.0f;
 static const float	HOLD_SPEED				= 10.0f;	// grab controller: 1/s toward the hold point
 static const float	HOLD_MAX_SPEED			= 1500.0f;
+static const float	HOLD_MAX_ANGULAR		= 20.0f;	// rad/s; HL2's DEFAULT_MAX_ANGULAR is 3600 deg/s, scaled down by mass
 static const float	HOLD_LOSE_DISTANCE		= 128.0f;	// beyond this from the hold point the object drops
 
 idHL2GravityGun::idHL2GravityGun( void ) {
 	heldBody = 0;
 	holdDistance = 0.0f;
+	heldAxisPlayer.Identity();
+	heldAxisValid = false;
 	effectPos.Zero();
 	pullTime = 0;
+	clawPos = clawDest = 0.0f;
+	clawsOpen = false;
+	clawChange = CLAWS_NONE;
+	clawDebounce = clawSuppress = 0;
+	wasHolding = false;
+	clawModel = NULL;
+	numClawJoints = 0;
 }
 
 void idHL2GravityGun::Save( idSaveGame *savefile ) const {
@@ -43,6 +54,7 @@ void idHL2GravityGun::Restore( idRestoreGame *savefile ) {
 	held.Restore( savefile );
 	savefile->ReadInt( heldBody );
 	savefile->ReadFloat( holdDistance );
+	heldAxisValid = false;
 }
 
 float idHL2GravityGun::EntityMass( idEntity *ent ) {
@@ -242,6 +254,7 @@ int idHL2GravityGun::Secondary( idPlayer *player ) {
 	if ( ( center - start ).Length() <= PHYSCANNON_TRACELENGTH ) {
 		// AttachObject: held in front at the distance it was caught, at least past its own size
 		held = ent;
+		heldAxisValid = false;		// AttachEntity: the orientation it has now, relative to the player, is kept
 		heldBody = ( tr.c.id >= 0 && tr.c.id < phys->GetNumClipModels() ) ? tr.c.id : 0;
 		float radius = phys->GetAbsBounds().GetRadius( center );
 		holdDistance = Max( 24.0f + radius, 48.0f );
@@ -263,6 +276,158 @@ int idHL2GravityGun::Secondary( idPlayer *player ) {
 
 void idHL2GravityGun::Drop( void ) {
 	held = NULL;
+}
+
+/*
+================
+idHL2GravityGun::ReadClawPoses
+
+the view model's "prongs_shut" and "prongs_open" anims (HL2's prong_blend layer, tools/hl2_to_md5.py): the joints that
+differ between them are the claws
+================
+*/
+bool idHL2GravityGun::ReadClawPoses( idWeapon *weapon ) {
+	idAnimator *animator = weapon->GetAnimator();
+	const idDeclModelDef *modelDef = animator->ModelDef();
+	if ( modelDef == clawModel ) {
+		return numClawJoints > 0;
+	}
+	// another view model, or the gun drawn again: the claws start shut (Deploy / Holster close them)
+	clawModel = modelDef;
+	numClawJoints = 0;
+	clawPos = clawDest = 0.0f;
+	clawsOpen = false;
+	clawChange = CLAWS_NONE;
+	int shutNum = animator->GetAnim( "prongs_shut" ), openNum = animator->GetAnim( "prongs_open" );
+	const idAnim *shut = shutNum ? animator->GetAnim( shutNum ) : NULL;
+	const idAnim *open = openNum ? animator->GetAnim( openNum ) : NULL;
+	if ( !shut || !open || !shut->MD5Anim( 0 ) || !open->MD5Anim( 0 ) ) {
+		return false;
+	}
+	const int numJoints = animator->NumJoints();
+	if ( shut->MD5Anim( 0 )->NumJoints() != numJoints || open->MD5Anim( 0 )->NumJoints() != numJoints ) {
+		return false;
+	}
+	idList<idJointQuat> a, b;
+	idList<int> index;
+	a.SetNum( numJoints );
+	b.SetNum( numJoints );
+	index.SetNum( numJoints );
+	for ( int i = 0; i < numJoints; i++ ) {
+		index[ i ] = i;
+	}
+	shut->MD5Anim( 0 )->GetSingleFrame( 0, a.Ptr(), index.Ptr(), numJoints );
+	open->MD5Anim( 0 )->GetSingleFrame( 0, b.Ptr(), index.Ptr(), numJoints );
+	for ( int i = 0; i < numJoints && numClawJoints < MAX_CLAW_JOINTS; i++ ) {
+		if ( a[ i ].t.Compare( b[ i ].t, 0.001f ) && a[ i ].q.Compare( b[ i ].q, 0.0001f ) ) {
+			continue;
+		}
+		clawJoints[ numClawJoints ] = (jointHandle_t)i;
+		clawShutQ[ numClawJoints ] = a[ i ].q;
+		clawShutT[ numClawJoints ] = a[ i ].t;
+		clawOpenQ[ numClawJoints ] = b[ i ].q;
+		clawOpenT[ numClawJoints ] = b[ i ].t;
+		numClawJoints++;
+	}
+	return numClawJoints > 0;
+}
+
+void idHL2GravityGun::OpenClaws( idWeapon *weapon ) {
+	if ( clawsOpen ) {
+		return;
+	}
+	weapon->StartSoundShader( declManager->FindSound( "hl2_weapon_physcannon_openclaws" ), SND_CHANNEL_ITEM, 0, false, NULL );
+	clawDest = 1.0f;
+	clawsOpen = true;
+}
+
+void idHL2GravityGun::CloseClaws( idWeapon *weapon ) {
+	if ( !clawsOpen ) {
+		return;
+	}
+	weapon->StartSoundShader( declManager->FindSound( "hl2_weapon_physcannon_closeclaws" ), SND_CHANNEL_ITEM, 0, false, NULL );
+	clawDest = 0.0f;
+	clawsOpen = false;
+}
+
+// after a punt or a throw: closed half a second later, no target check for a quarter (PuntVPhysics, LaunchObject)
+void idHL2GravityGun::ClawsAfterPrimary( int result ) {
+	if ( result != PRIMARY_DRYFIRE ) {
+		clawChange = CLAWS_CLOSED;
+		clawDebounce = gameLocal.time + 500;
+		clawSuppress = gameLocal.time + 250;
+	}
+}
+
+// nothing found: closed at once (OBJECT_NOT_FOUND); the open and the drop follow the held object in UpdateClaws
+void idHL2GravityGun::ClawsAfterSecondary( int result ) {
+	if ( result == SECONDARY_NOTHING ) {
+		clawChange = CLAWS_NONE;
+		clawDest = 0.0f;
+		clawsOpen = false;
+	}
+}
+
+/*
+================
+idHL2GravityGun::UpdateClaws
+
+every frame while the gravity gun is out: CheckForTarget, the delayed state change of ItemPostFrame and the pose blend
+of ItemPreFrame. Open on a loose object or a Doom pickup within 250, or while holding; closed half a second after
+nothing is in reach
+================
+*/
+void idHL2GravityGun::UpdateClaws( idPlayer *player, idWeapon *weapon ) {
+	if ( !ReadClawPoses( weapon ) ) {
+		return;
+	}
+	const bool holding = Holding();
+	if ( holding ) {
+		clawChange = CLAWS_NONE;
+		OpenClaws( weapon );
+	} else {
+		if ( wasHolding ) {
+			// DetachObject: closed shortly after the drop
+			clawChange = CLAWS_CLOSED;
+			clawDebounce = gameLocal.time + 100;
+			clawSuppress = gameLocal.time + 250;
+		}
+		if ( clawSuppress <= gameLocal.time ) {
+			trace_t tr;
+			idEntity *ent = FindTarget( player, tr, PHYSCANNON_TRACELENGTH );
+			if ( ent && ( CanPickup( ent ) || IsItem( ent ) ) && ( tr.endpos - player->firstPersonViewOrigin ).LengthFast() <= PHYSCANNON_TRACELENGTH ) {
+				clawChange = CLAWS_NONE;
+				OpenClaws( weapon );
+			} else if ( clawDebounce < gameLocal.time && clawChange == CLAWS_NONE ) {
+				clawChange = CLAWS_CLOSED;
+				clawDebounce = gameLocal.time + 500;
+			}
+		}
+		if ( clawDebounce < gameLocal.time && clawChange != CLAWS_NONE ) {
+			if ( clawChange == CLAWS_OPEN ) {
+				OpenClaws( weapon );
+			} else {
+				CloseClaws( weapon );
+			}
+			clawChange = CLAWS_NONE;
+		}
+	}
+	wasHolding = holding;
+
+	// UTIL_Approach by 0.1 a tick (66 ticks a second in HL2)
+	const float step = 6.6f * MS2SEC( gameLocal.msec );
+	if ( clawPos < clawDest ) {
+		clawPos = Min( clawDest, clawPos + step );
+	} else {
+		clawPos = Max( clawDest, clawPos - step );
+	}
+	idAnimator *animator = weapon->GetAnimator();
+	for ( int i = 0; i < numClawJoints; i++ ) {
+		idQuat q;
+		q.Slerp( clawShutQ[ i ], clawOpenQ[ i ], clawPos );
+		animator->SetJointAxis( clawJoints[ i ], JOINTMOD_LOCAL_OVERRIDE, q.ToMat3() );
+		animator->SetJointPos( clawJoints[ i ], JOINTMOD_LOCAL_OVERRIDE, clawShutT[ i ] * ( 1.0f - clawPos ) + clawOpenT[ i ] * clawPos );
+	}
 }
 
 /*
@@ -297,6 +462,32 @@ void idHL2GravityGun::Update( idPlayer *player ) {
 		vel *= HOLD_MAX_SPEED / vel.Length();
 	}
 	phys->SetLinearVelocity( vel, heldBody );
-	phys->SetAngularVelocity( phys->GetAngularVelocity( heldBody ) * 0.5f, heldBody );
+
+	// HL2 keeps the object turned as it was taken, relative to the player's yaw (TransformAnglesToPlayerSpace /
+	// FromPlayerSpace with the player entity's transform, no pitch): it turns with the player. A ragdoll's body only
+	// calms its spin
+	const idMat3 yaw = idAngles( 0.0f, player->viewAngles.yaw, 0.0f ).ToMat3();
+	const idMat3 axis = phys->GetAxis( heldBody );
+	if ( !heldAxisValid ) {
+		heldAxisPlayer = axis * yaw.Transpose();
+		heldAxisValid = true;
+	}
+	if ( phys->IsType( idPhysics_RigidBody::Type ) ) {
+		// the turn from where it is to where it should be, as an angular velocity reaching it in about 1 / HOLD_SPEED s
+		const idMat3 want = heldAxisPlayer * yaw;
+		idRotation turn = ( axis.Transpose() * want ).ToRotation();
+		float angle = turn.GetAngle();
+		if ( angle > 180.0f ) {
+			angle -= 360.0f;
+		}
+		// idMat3::ToRotation turns the other way round from Doom's angular velocity (measured: the object spun away)
+		idVec3 omega = turn.GetVec() * ( -DEG2RAD( angle ) * HOLD_SPEED );
+		if ( omega.Length() > HOLD_MAX_ANGULAR ) {
+			omega *= HOLD_MAX_ANGULAR / omega.Length();
+		}
+		phys->SetAngularVelocity( omega, heldBody );
+	} else {
+		phys->SetAngularVelocity( phys->GetAngularVelocity( heldBody ) * 0.5f, heldBody );
+	}
 	phys->Activate();
 }

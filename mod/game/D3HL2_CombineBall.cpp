@@ -105,12 +105,10 @@ void idHL2CombineBall::Dissolve( idActor *actor, const trace_t &collision, const
 		// the dissolving body drifts instead of dropping
 		actor->GetPhysics()->SetGravity( gameLocal.GetGravity() * spawnArgs.GetFloat( "dissolve_gravity", "0.1" ) );
 		if ( actor->IsType( idAI::Type ) ) {
-			// idAI's preBurn / burn events (AI_events.cpp; const globals there, so found by name)
-			actor->ProcessEvent( idEventDef::FindEvent( "preBurn" ) );
-			actor->ProcessEvent( idEventDef::FindEvent( "burn" ) );
-			actor->StartSound( "snd_burn", SND_CHANNEL_BODY, 0, false, NULL );
+			// HL2's dissolve (no sound of its own: the ball's KillImpact above), not Doom's burn-away
+			static_cast<idAI *>( actor )->HL2Dissolve();
 			// the floating body never settles, so monster_base::state_Dead would never get to remove it
-			actor->PostEventSec( &EV_Remove, spawnArgs.GetFloat( "dissolve_time", "3.5" ) );
+			actor->PostEventSec( &EV_Remove, spawnArgs.GetFloat( "dissolve_time", "2.1" ) );
 		}
 	}
 }

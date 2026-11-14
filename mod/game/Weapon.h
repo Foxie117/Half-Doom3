@@ -361,12 +361,15 @@ private:
 	void					Event_HL2OwnerCrouched( void );
 	void					Event_HL2Zoom( float fov, float seconds );
 	void					Event_HL2Laser( int on );
+	void					Event_HL2Charger( int state );
 	void					Event_HL2MissileAlive( void );
 	void					Event_HL2PhysPrimary( void );
 	void					Event_HL2PhysSecondary( void );
 	void					Event_HL2PhysHolding( void );
 	void					Event_HL2PhysDrop( void );
 	idHL2GravityGun			hl2Gravity;		// D3HL2: gravity gun (D3HL2_GravityGun.cpp)
+	float					hl2MinLight;	// D3HL2: the ambient add in shaderParm 10, eased (not saved, it follows the light)
+	void					HL2UpdateMinLight( void );
 	void					UpdateHL2Laser( void );
 	void					Event_HL2Lowered( void );
 	void					StartHL2Beam( const idVec3 &target );
@@ -381,6 +384,36 @@ private:
 	int						hl2BeamEnd;
 	idVec3					hl2BeamTarget;
 	void					UpdateHL2Glows( bool show );
+	// D3HL2: HL2's first person muzzle flash sprites (HL2MuzzleFlash)
+	enum { HL2_MAX_MUZZLE = 8 };
+	struct hl2MuzzleSprite_t {
+		renderEntity_t		ent;
+		qhandle_t			handle;
+		int					endTime;
+		float				forward;		// along the flash joint's x
+		float				width;			// as HL2 draws it with the world's fov
+	};
+	hl2MuzzleSprite_t		hl2Muzzle[ HL2_MAX_MUZZLE ];
+	// D3HL2: the crossbow's charger glow and load flash (CWeaponCrossbow::SetChargerState); not saved
+	struct hl2Fade_t {
+		float				from, to;
+		int					start, msec;
+		float				Get( int now ) const { return msec <= 0 || now >= start + msec ? to : from + ( to - from ) * ( now - start ) / msec; }
+		void				Set( float value, int now, int ms ) { from = Get( now ); to = value; start = now; msec = ms; }
+	};
+	renderEntity_t			hl2ChargerEnt;
+	qhandle_t				hl2ChargerHandle;
+	hl2Fade_t				hl2ChargerBright;	// 0..255
+	hl2Fade_t				hl2ChargerScale;
+	renderEntity_t			hl2LoadFlashEnt;
+	qhandle_t				hl2LoadFlashHandle;
+	int						hl2LoadFlashStart;
+	void					UpdateHL2Charger( bool show );
+	float					HL2ViewModelScale( void ) const;
+	void					HL2MuzzleFlash( void );
+	void					UpdateHL2Muzzle( bool show );
+	void					FreeHL2Muzzle( void );
+
 	enum { HL2_MAX_GLOWS = 16 };
 	renderEntity_t			hl2GlowEntity[ HL2_MAX_GLOWS ];
 	qhandle_t				hl2GlowHandle[ HL2_MAX_GLOWS ];
