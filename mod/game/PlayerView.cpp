@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SaveGame.h"
 #include "GameBase.h"
 #include "Player.h"
+#include "D3HL2_Intro.h"
 
 #include "PlayerView.h"
 
@@ -919,6 +920,12 @@ idPlayerView::RenderPlayerView
 */
 void idPlayerView::RenderPlayerView( idUserInterface *hud ) {
 	const renderView_t *view = player->GetRenderView();
+
+	// D3HL2: HL2's intro draws the whole screen while it runs
+	if ( HL2Intro().OwnsView() ) {
+		HL2Intro().Draw( view );
+		return;
+	}
 
 	if ( g_skipViewEffects.GetBool() ) {
 		SingleView( hud, view );

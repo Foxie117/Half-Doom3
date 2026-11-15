@@ -28,6 +28,11 @@ import vtf
 # the game raises where the lights around the player are weak (idWeapon::HL2UpdateMinLight); 0 on other entities.
 AMBIENT = 'parm10'
 WORLD_AMBIENT = 0.15
+FRESNEL_SCALE = 0.8     # tuned on G-Man against Doom 3's people: face specular mean ~15 / 255
+EYE_SPECULAR = 70       # eyes: wet, a highlight from the lights (HL2's glint); more glared under the intro's spots
+IRIS_GLOW = 0.08        # eyes: the iris added on its own, lit or not, a trace of HL2's green in the dark
+EYE_DIFFUSE = 0.72      # eyes: the sclera and iris darker than their texture: Doom lights them fully (no lid's
+                        # shadow, no half-Lambert falloff), so they glared white under the intro's spots
 
 
 def parse_vmt(path):
@@ -86,6 +91,22 @@ def convert(hl2_root, mod_dir, prefix, vmt_rel, tmp_dir):
     if not sight and (vmt.get('$additive') == '1' or shader_of(os.path.join(hl2_root, vmt_rel)) == 'unlitgeneric'):
         return unlit(vmt, os.path.join(hl2_root, vmt_rel), base, out_dir, prefix, name)
 
+    if '$iris' in vmt:
+        # eyes: the iris (its alpha) over the sclera's mean colour, in the iris projection the eyeball vertices carry
+        # (hl2_to_md5.eye_uvs). HL2's eyes shader lights them half-Lambert and adds a glint (the lights' reflection);
+        # here a wet specular for the glint and the iris added on its own (IRIS_GLOW), so the green shows in the dark
+        iris = vtf_to_image(hl2_root, vmt['$iris'], tmp_dir).astype(np.float32)
+        sclera = base[..., :3].reshape(-1, 3).astype(np.float32).mean(0)
+        a = iris[..., 3:4] / 255.0 if iris.shape[-1] == 4 else np.ones(iris.shape[:2] + (1,), np.float32)
+        eye = ( iris[..., :3] * a + sclera * (1.0 - a) ) * EYE_DIFFUSE
+        Image.fromarray(np.clip(eye, 0, 255).astype(np.uint8)).save(os.path.join(out_dir, name + '_d.tga'))
+        Image.fromarray(np.clip(iris[..., :3] * a, 0, 255).astype(np.uint8)).save(os.path.join(out_dir, name + '_glow.tga'))
+        Image.fromarray(np.full(iris.shape[:2], EYE_SPECULAR, np.uint8)).save(os.path.join(out_dir, name + '_s.tga'))
+        # no ambient stage as the skin's: the eyes stay dark where no light reaches
+        return ('%s/%s\n{\n\tnoshadows\n\tclamp\n\tdiffusemap\t%s/%s_d.tga\n\tspecularmap\t%s/%s_s.tga\n'
+                '\t{\n\t\tblend\tadd\n\t\tmap\t%s/%s_glow.tga\n\t\trgb\t%g\n\t}\n}\n') % (
+            prefix, name, prefix, name, prefix, name, prefix, name, IRIS_GLOW)
+
     Image.fromarray(base[..., :3]).save(os.path.join(out_dir, name + '_d.tga'))
     stages.append('\tdiffusemap\t%s/%s_d.tga' % (prefix, name))
 
@@ -101,9 +122,20 @@ def convert(hl2_root, mod_dir, prefix, vmt_rel, tmp_dir):
         mask = base[..., 3]
     if phong and mask is not None:
         boost = float(vmt.get('$phongboost', '1'))
-        spec = np.clip(mask.astype(np.float32) * boost, 0, 255).astype(np.uint8)
+        spec = mask.astype(np.float32) * boost
         if spec.shape != base.shape[:2]:
-            spec = np.asarray(Image.fromarray(spec).resize(base.shape[1::-1], Image.LANCZOS))
+            spec = np.asarray(Image.fromarray(np.clip(spec, 0, 255).astype(np.uint8)).resize(base.shape[1::-1], Image.LANCZOS)).astype(np.float32)
+        ranges = re.findall(r'[-\d.]+', vmt.get('$phongfresnelranges', ''))
+        character = not prefix.startswith('models/weapons/')      # view models keep their shine (nobody asked)
+        if len(ranges) == 3 and character:
+            # skin (characters): HL2 scales the phong by a fresnel term, [.01 .4 1] = almost nothing face on, full at
+            # grazing angles; Doom's specular has no fresnel, so the boosted mask made the whole face shine
+            # ("vaseline"). The mean of the face-on and 45 degree terms, as Doom's own heads are dull (hsarge_s 6..12)
+            spec *= (float(ranges[0]) + float(ranges[1])) * 0.5 * FRESNEL_SCALE
+        if vmt.get('$phongalbedotint') == '1' and character:
+            # the highlight takes the base colour: a skin's highlight is skin coloured
+            spec = spec[..., None] * (base[..., :3].astype(np.float32) / 255.0)
+        spec = np.clip(spec, 0, 255).astype(np.uint8)
         Image.fromarray(spec).save(os.path.join(out_dir, name + '_s.tga'))
         stages.append('\tspecularmap\t%s/%s_s.tga' % (prefix, name))
 

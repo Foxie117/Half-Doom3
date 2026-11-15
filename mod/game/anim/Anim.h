@@ -93,7 +93,9 @@ typedef enum {
 	JOINTMOD_LOCAL,				// modifies the joint's position or orientation in joint local space
 	JOINTMOD_LOCAL_OVERRIDE,	// sets the joint's position or orientation in joint local space
 	JOINTMOD_WORLD,				// modifies joint's position or orientation in model space
-	JOINTMOD_WORLD_OVERRIDE		// sets the joint's position or orientation in model space
+	JOINTMOD_WORLD_OVERRIDE,	// sets the joint's position or orientation in model space
+	JOINTMOD_LOCAL_POST			// D3HL2: axis applied after the joint's own, in its parent's space (Source's additive
+								// layers: delta * base); the position adds as JOINTMOD_LOCAL
 } jointModTransform_t;
 
 typedef struct {

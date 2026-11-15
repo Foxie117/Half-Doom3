@@ -33,6 +33,7 @@ PROPS = {
     'ar2_grenade': 'models/weapons/ar2_grenade', 'missile': 'models/weapons/w_missile',
     'crossbow_bolt': 'models/crossbow_bolt', 'w_grenade': 'models/weapons/w_grenade',
     'combineball': 'models/effects/combineball',
+    'gman': 'models/gman_high',      # the intro (docs/INTRO.md)
 }
 
 

@@ -339,6 +339,7 @@ void idMD5Mesh::UpdateSurface( const struct renderEntity_s *ent, const idJointMa
 	} else {
 		TransformVerts( tri->verts, entJoints );
 	}
+	ApplyHL2Flexes( tri->verts, ent, entJoints );	// D3HL2
 
 	// replicate the mirror seam vertexes
 	base = deformInfo->numOutputVerts - deformInfo->numMirroredVerts;
@@ -579,6 +580,8 @@ void idRenderModelMD5::LoadModel() {
 		meshes[ i ].ParseMesh( parser, defaultPose.Num(), poseMat3 );
 	}
 
+	LoadHL2Flexes( poseMat3 );	// D3HL2
+
 	//
 	// calculate the bounds of the model
 	//
@@ -586,6 +589,149 @@ void idRenderModelMD5::LoadModel() {
 
 	// set the timestamp for reloadmodels
 	fileSystem->ReadFile( name, NULL, &timeStamp );
+}
+
+/*
+==============
+idMD5Mesh::HL2VertexJoint
+
+D3HL2: the joint of a vertex's first weight
+==============
+*/
+int idMD5Mesh::HL2VertexJoint( int vert ) const {
+	int v = 0;
+	for ( int w = 0; w < numWeights; w++ ) {
+		if ( v == vert ) {
+			return weightIndex[ w * 2 + 0 ] / sizeof( idJointMat );
+		}
+		if ( weightIndex[ w * 2 + 1 ] ) {
+			v++;
+		}
+	}
+	return 0;
+}
+
+/*
+==============
+idMD5Mesh::ApplyHL2Flexes
+
+D3HL2: Source's flexed vertices (r_studiodraw.cpp, flexrenderdata.h ComputeFlexedVertex): each flex's weight through
+RampFlexWeight (its four targets), blended by the vertex's side toward its pair's, times the delta, turned by the
+vertex's joint from the bind pose to now
+==============
+*/
+static float HL2RampFlexWeight( const float *t, float w ) {
+	if ( w <= t[0] || w >= t[3] ) {
+		return 0.0f;
+	}
+	if ( w < t[1] ) {
+		return ( w - t[0] ) / ( t[1] - t[0] );
+	}
+	if ( w > t[2] ) {
+		return ( t[3] - w ) / ( t[3] - t[2] );
+	}
+	return 1.0f;
+}
+
+void idMD5Mesh::ApplyHL2Flexes( idDrawVert *verts, const struct renderEntity_s *ent, const idJointMat *entJoints ) const {
+	for ( int i = 0; i < hl2FlexSTVerts.Num(); i++ ) {
+		verts[ hl2FlexSTVerts[ i ] ].st = texCoords[ hl2FlexSTVerts[ i ] ];
+	}
+	if ( !hl2Flexes.Num() || !ent->hl2FlexWeights ) {
+		return;
+	}
+	for ( int i = 0; i < hl2Flexes.Num(); i++ ) {
+		const hl2Flex_t &f = hl2Flexes[ i ];
+		if ( f.desc >= ent->hl2NumFlexWeights || f.pair >= ent->hl2NumFlexWeights ) {
+			continue;
+		}
+		const float w1 = HL2RampFlexWeight( f.target, ent->hl2FlexWeights[ f.desc ] );
+		const float w3 = f.pair ? HL2RampFlexWeight( f.target, ent->hl2FlexWeights[ f.pair ] ) : w1;
+		if ( idMath::Fabs( w1 ) < 0.001f && idMath::Fabs( w3 ) < 0.001f ) {
+			continue;
+		}
+		for ( int k = 0; k < f.numVerts; k++ ) {
+			const hl2FlexVert_t &fv = hl2FlexVerts[ f.firstVert + k ];
+			const float w = w1 + ( w3 - w1 ) * fv.side;
+			if ( w != 0.0f ) {
+				verts[ fv.vert ].xyz += ( entJoints[ fv.joint ] * fv.local ) * w;
+				verts[ fv.vert ].st += fv.st * w;
+			}
+		}
+	}
+}
+
+/*
+==============
+idRenderModelMD5::LoadHL2Flexes
+
+D3HL2: <model>.md5flex (tools/hl2_flex.py): "D3HL2Flex 1", then per mesh "mesh <index> <flexes>", per flex
+"flex <desc> <pair> <target0..3> <verts>" and its vertices "<vert> <side> <dx> <dy> <dz>" (model space, bind pose),
+version 2 then "<ds> <dt>" (the texture coordinates' shift at full weight: eyeballs)
+==============
+*/
+void idRenderModelMD5::LoadHL2Flexes( const idJointMat *poseMat3 ) {
+	idStr path = name;
+	path.SetFileExtension( "md5flex" );
+	idLexer parser( LEXFL_ALLOWPATHNAMES | LEXFL_NOSTRINGESCAPECHARS );
+	if ( !parser.LoadFile( path ) ) {
+		return;
+	}
+	parser.ExpectTokenString( "D3HL2Flex" );
+	const int version = parser.ParseInt();		// 2: each vertex also carries its texture coordinates' shift
+	idToken token;
+	int total = 0;
+	while ( parser.ReadToken( &token ) ) {
+		if ( token != "mesh" ) {
+			parser.Error( "%s: expected mesh, found '%s'", path.c_str(), token.c_str() );
+			return;
+		}
+		const int meshNum = parser.ParseInt();
+		const int numFlexes = parser.ParseInt();
+		if ( meshNum < 0 || meshNum >= meshes.Num() ) {
+			parser.Error( "%s: no mesh %d", path.c_str(), meshNum );
+			return;
+		}
+		idMD5Mesh &mesh = meshes[ meshNum ];
+		for ( int i = 0; i < numFlexes; i++ ) {
+			parser.ExpectTokenString( "flex" );
+			idMD5Mesh::hl2Flex_t f;
+			f.desc = parser.ParseInt();
+			f.pair = parser.ParseInt();
+			for ( int t = 0; t < 4; t++ ) {
+				f.target[ t ] = parser.ParseFloat();
+			}
+			f.numVerts = parser.ParseInt();
+			f.firstVert = mesh.hl2FlexVerts.Num();
+			for ( int k = 0; k < f.numVerts; k++ ) {
+				idMD5Mesh::hl2FlexVert_t v;
+				v.vert = parser.ParseInt();
+				v.side = parser.ParseFloat();
+				idVec3 d;
+				d.x = parser.ParseFloat();
+				d.y = parser.ParseFloat();
+				d.z = parser.ParseFloat();
+				v.st.Zero();
+				if ( version >= 2 ) {
+					v.st.x = parser.ParseFloat();
+					v.st.y = parser.ParseFloat();
+					if ( v.st.x != 0.0f || v.st.y != 0.0f ) {
+						mesh.hl2FlexSTVerts.AddUnique( v.vert );
+					}
+				}
+				v.joint = mesh.HL2VertexJoint( v.vert );
+				// the bind pose rotation's inverse: model space to the joint's space
+				const float *m = poseMat3[ v.joint ].ToFloatPtr();
+				v.local.x = m[0] * d.x + m[4] * d.y + m[8] * d.z;
+				v.local.y = m[1] * d.x + m[5] * d.y + m[9] * d.z;
+				v.local.z = m[2] * d.x + m[6] * d.y + m[10] * d.z;
+				mesh.hl2FlexVerts.Append( v );
+			}
+			mesh.hl2Flexes.Append( f );
+			total += f.numVerts;
+		}
+	}
+	common->Printf( "%s: %d flexed vertices\n", path.c_str(), total );
 }
 
 /*

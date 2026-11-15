@@ -1940,6 +1940,12 @@ bool idSessionLocal::SaveGame( const char *saveName, bool autosave, const char* 
 		return false;
 	}
 
+	// D3HL2: not while HL2's intro runs (its G-Man and timeline aren't saved; a save there came back without it)
+	if ( cvarSystem->GetCVarBool( "g_hl2IntroRunning" ) ) {
+		common->Printf( "Can't save during the intro.\n" );
+		return false;
+	}
+
 	if ( game->GetPersistentPlayerInfo( 0 ).GetInt( "health" ) <= 0 ) {
 		MessageBox( MSG_OK, common->GetLanguageDict()->GetString ( "#str_04311" ), common->GetLanguageDict()->GetString ( "#str_04312" ), true );
 		common->Printf( "You must be alive to save the game\n" );
@@ -2272,6 +2278,25 @@ bool idSessionLocal::QuickLoad()
 	return sessLocal.LoadGame( saveName );
 }
 
+bool Con_HL2Behind( void );
+void Con_HL2DrawUnderDialogs( void );
+
+// D3HL2: the save was written by this Half Doom 3 (its header's game name), checked without a message box
+static bool D3HL2SaveIsOurs( const idStr &saveName ) {
+	idStr file = saveName;
+	sessLocal.ScrubSaveGameFileName( file );
+	file.SetFileExtension( ".save" );
+	idStr game = cvarSystem->GetCVarString( "fs_game" );
+	idFile *f = fileSystem->OpenFileRead( "savegames/" + file, true, game.Length() ? game.c_str() : NULL );
+	if ( !f ) {
+		return false;
+	}
+	idStr name;
+	f->ReadString( name );
+	fileSystem->CloseFile( f );
+	return name == D3HL2_SAVE_NAME;
+}
+
 /*
 ===============
 idSessionLocal::ProcessEvent
@@ -2538,7 +2563,18 @@ void idSessionLocal::Draw() {
 			guiMsgRestore->Redraw( com_frameTime );
 		}
 
-		guiActive->Redraw( com_frameTime );
+		// D3HL2: the HL2 console behind the dialogs: the menu without them, the console, the dialogs alone
+		// (mainmenu.gui's named events conLayerBase / conLayerDialogs / conLayerAll, tools/build_menu.py)
+		if ( guiActive == guiMainMenu && Con_HL2Behind() ) {
+			guiActive->HandleNamedEvent( "conLayerBase" );
+			guiActive->Redraw( com_frameTime );
+			Con_HL2DrawUnderDialogs();
+			guiActive->HandleNamedEvent( "conLayerDialogs" );
+			guiActive->Redraw( com_frameTime );
+			guiActive->HandleNamedEvent( "conLayerAll" );
+		} else {
+			guiActive->Redraw( com_frameTime );
+		}
 	} else if ( readDemo ) {
 		rw->RenderScene( &currentDemoRenderView );
 		renderSystem->DrawDemoPics();
@@ -2964,13 +3000,22 @@ void idSessionLocal::RunGameTic() {
 			mapSpawnData.serverInfo.Set( "devmap", "1" );
 			MoveToNewMap( args.Argv(1) );
 		} else if ( !idStr::Icmp( args.Argv(0), "hl2Reload" ) ) {
-			// D3HL2: HL2 reloads the latest save when the dead player presses a button; without one, the map
+			// D3HL2: HL2 reloads the latest save when the dead player presses a button; without one, the map.
+			// The newest save this version can load: one from an older Half Doom 3 is passed over (it stopped
+			// here before on its "can't be loaded" box, user 2026-11-14), none left: the map from its start
 			idStrList saves;
 			idList<fileTIME_T> times;
 			GetSaveGameList( saves, times );
-			if ( saves.Num() > 0 ) {
-				LoadGame( saves[ times[ 0 ].index ] );
-			} else {
+			bool loaded = false;
+			for ( int i = 0; i < times.Num() && !loaded; i++ ) {
+				const idStr &name = saves[ times[ i ].index ];
+				if ( D3HL2SaveIsOurs( name ) ) {
+					loaded = LoadGame( name );
+				} else {
+					common->Printf( "hl2Reload: %s is from an older version, passed over\n", name.c_str() );
+				}
+			}
+			if ( !loaded ) {
 				MoveToNewMap( mapSpawnData.serverInfo.GetString( "si_map" ) );
 			}
 		} else if ( !idStr::Icmp( args.Argv(0), "died" ) ) {

@@ -1,0 +1,22 @@
+// D3HL2: G-Man for the intro (docs/INTRO.md), models/gman_high.mdl through tools/port_viewmodels.py
+
+model hl2_gman {
+	mesh						models/md5/hl2/gman/gman_high.md5mesh
+	anim idle					models/md5/hl2/gman/idle.md5anim
+	anim idle_subtle			models/md5/hl2/gman/idle_subtle.md5anim
+	anim tiefidget				models/md5/hl2/gman/tiefidget.md5anim
+	// gestures (additive, tools/hl2_scene.py): idHL2GMan lays them over the animation in a scene
+	anim g_hg_headback		models/md5/hl2/gman/g_hg_headback.md5anim
+	anim g_hg_headforward		models/md5/hl2/gman/g_hg_headforward.md5anim
+	anim g_hg_forwardleft		models/md5/hl2/gman/g_hg_forwardleft.md5anim
+	anim g_hg_forwardright		models/md5/hl2/gman/g_hg_forwardright.md5anim
+	anim g_p_leanback		models/md5/hl2/gman/g_p_leanback.md5anim
+}
+
+entityDef hl2_gman {
+	"spawnclass"				"idHL2GMan"
+	"flexrules"					"models/md5/hl2/gman/gman_high.flexrules"
+	"model"						"hl2_gman"
+	"anim"						"idle_subtle"
+	"num_anims"					"0"
+}

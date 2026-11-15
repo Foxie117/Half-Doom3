@@ -68,6 +68,59 @@ def fmt(v):
     return ' '.join('%.10g' % c for c in v)
 
 
+def eye_uvs(m):
+    """the eyes shader's iris projection (studiorender ComputeEyeballState) as the eyeball vertices' own texture
+    coordinates: u = 0.5 - iris_scale * dot( p - org, right ), v the same along up, right = forward x up, org / up /
+    forward from the eyeball's bone space into the model's; hl2_materials.py draws the iris over the sclera's colour
+    into a texture for them. Doom's stages have one set of coordinates, so the sclera's veins are lost"""
+    out = {}
+    for verts, org, right, up, s in eye_meshes(m):
+        for v in verts:
+            d = np.array(m.vertices[v]['pos']) - org
+            out[v] = (0.5 - s * float(d @ right), 0.5 - s * float(d @ up))
+    return out
+
+
+def eye_axes(m):
+    """per eyeball vertex (right, up, iris_scale) of its iris projection: hl2_flex.py turns the eyeballs' morphs
+    into the texture coordinate shifts that keep the baked iris where Source's shader would project it"""
+    out = {}
+    for verts, org, right, up, s in eye_meshes(m):
+        for v in verts:
+            out[v] = (right, up, s)
+    return out
+
+
+def eye_meshes(m):
+    """(model vertex indices, org, right, up, iris_scale) per eyeball mesh, all in model space"""
+    for bp in m.bodyparts:
+        for model in bp['models']:
+            eyes = []
+            for eye in model['eyeballs']:
+                ptb = m.bones[eye['bone']]['pose_to_bone']
+                rot, t = ptb[:, :3], ptb[:, 3]
+                org = rot.T @ (np.array(eye['org']) - t)
+                up = rot.T @ np.array(eye['up'])
+                fwd = rot.T @ np.array(eye['forward'])
+                right = np.cross(fwd, up)
+                right /= np.linalg.norm(right)
+                up = np.cross(right, fwd)
+                up /= np.linalg.norm(up)
+                eyes.append((org, right, up, eye['iris_scale']))
+            if not eyes:
+                continue
+            # the eyeball's own "texture" field is 0 here: the eye meshes are the ones on an eyeball* texture, each
+            # with the eyeball nearest its centre
+            for mesh in model['meshes']:
+                if not m.textures[m.skins[0][mesh['material']]].lower().startswith('eyeball'):
+                    continue
+                base = model['vertexindex'] + mesh['vertexoffset']
+                verts = range(base, base + mesh['numvertices'])
+                centre = np.mean([m.vertices[v]['pos'] for v in verts], axis=0)
+                org, right, up, s = min(eyes, key=lambda e: float(np.linalg.norm(e[0] - centre)))
+                yield verts, org, right, up, s
+
+
 def write_mesh(m, path, mat_prefix, joints, locals_for, bind_local=None):
     if bind_local is None:
         bind_local = [(b['pos'], b['quat']) for b in m.bones]
@@ -84,6 +137,7 @@ def write_mesh(m, path, mat_prefix, joints, locals_for, bind_local=None):
     # Doom 3 wants cross(b - a, c - a) pointing away from the front
     flip = vote > 0
 
+    eyes = eye_uvs(m)
     by_mat = {}
     for bp, mi, mat, tri in m.triangles:
         by_mat.setdefault(mat, []).append(tri)
@@ -107,7 +161,7 @@ def write_mesh(m, path, mat_prefix, joints, locals_for, bind_local=None):
                     ptb = m.bones[bone]['pose_to_bone']
                     local = ptb[:, :3] @ np.array(v['pos']) + ptb[:, 3]
                     weights.append((bone + 1, w, local))
-                f.write('\tvert %d ( %s ) %d %d\n' % (remap[vi], fmt(v['uv']), start, len(v['weights'])))
+                f.write('\tvert %d ( %s ) %d %d\n' % (remap[vi], fmt(eyes.get(vi, v['uv'])), start, len(v['weights'])))
             f.write('\n\tnumtris %d\n' % len(tris))
             for ti, (a, b, c) in enumerate(tris):
                 if flip:

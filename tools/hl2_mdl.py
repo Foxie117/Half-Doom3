@@ -155,8 +155,16 @@ class Model:
                                      'local': np.array(r.vec(o + 12, 12)).reshape(3, 4)})
 
         self._read_bodyparts()
-        self._read_vvd(stem + '.vvd')
-        self._read_vtx(stem + '.dx90.vtx')
+        if os.path.exists(stem + '.vvd'):
+            self._read_vvd(stem + '.vvd')
+            self._read_vtx(stem + '.dx90.vtx')
+        else:
+            # animation-only models ($includemodel, gman_gestures.mdl): no mesh
+            self.vertices, self.triangles = [], []
+        # animation blocks: animations stored in <model>.ani (mstudioanimblock_t datastart / dataend into it)
+        nab, abi = r.i32(352), r.i32(356)
+        self.animblocks = [(r.i32(abi + k * 8), r.i32(abi + k * 8 + 4)) for k in range(nab)]
+        self.ani = Reader(open(stem + '.ani', 'rb').read()) if nab and os.path.exists(stem + '.ani') else None
         self._read_animdescs()
         self._read_sequences()
 
@@ -176,8 +184,15 @@ class Model:
                 for k in range(nmesh):
                     me = mo + meshi + k * MESH_SIZE
                     meshes.append({'material': r.i32(me), 'numvertices': r.i32(me + 8), 'vertexoffset': r.i32(me + 12)})
+                # eyeballs (mstudioeyeball_t, 172 bytes): the eyes shader projects the iris from these
+                eyes = []
+                for k in range(r.i32(mo + 100)):
+                    eo = mo + r.i32(mo + 104) + k * 172
+                    eyes.append({'bone': r.i32(eo + 4), 'org': r.vec(eo + 8), 'zoffset': r.f32(eo + 20),
+                                 'radius': r.f32(eo + 24), 'up': r.vec(eo + 28), 'forward': r.vec(eo + 40),
+                                 'texture': r.i32(eo + 52), 'iris_scale': r.f32(eo + 60)})
                 models.append({'name': r.cstr(mo), 'numvertices': r.i32(mo + 80),
-                               'vertexindex': r.i32(mo + 84) // 48, 'meshes': meshes})
+                               'vertexindex': r.i32(mo + 84) // 48, 'meshes': meshes, 'eyeballs': eyes})
             self.bodyparts.append({'name': r.cstr(o + r.i32(o)), 'models': models})
 
     def _read_vvd(self, path):
@@ -274,9 +289,9 @@ class Model:
                                    'flags': r.i32(o + 12), 'actweight': r.i32(o + 20), 'events': events,
                                    'anims': blends, 'fadein': r.f32(o + 104), 'fadeout': r.f32(o + 108)})
 
-    def _anim_value(self, o, frame, scale):
+    def _anim_value(self, o, frame, scale, r=None):
         """ExtractAnimValue: RLE runs of (valid, total) followed by `valid` shorts."""
-        r = self.r
+        r = r or self.r
         k = frame
         while True:
             valid, total = r.u8(o), r.u8(o + 1)
@@ -296,8 +311,12 @@ class Model:
         a = self.anims[ai]
         if a['flags'] & ANIMDESC_FRAMEANIM:
             raise NotImplementedError('frame-by-bone animation style')
+        start = a['offset'] + a['animindex']
         if a['animblock'] != 0:
-            raise NotImplementedError('animation in an external .ani block')
+            if self.ani is None:
+                raise NotImplementedError('animation in an external .ani block, no .ani')
+            r = self.ani
+            start = self.animblocks[a['animblock']][0] + a['animindex']
         if a['sectionframes']:
             raise NotImplementedError('sectioned animation')
         delta = bool(a['flags'] & STUDIO_DELTA)
@@ -309,7 +328,7 @@ class Model:
                     pose.append(((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)))
                 else:
                     pose.append((b['pos'], b['quat']))
-            o = a['offset'] + a['animindex']
+            o = start
             while True:
                 bone, flags, nexto = r.u8(o), r.u8(o + 1), r.i16(o + 2)
                 if bone == 255:
@@ -333,7 +352,7 @@ class Model:
                     ang = []
                     for c in range(3):
                         off = r.i16(data + c * 2)
-                        v = self._anim_value(data + off, f, b['rotscale'][c]) if off > 0 else 0.0
+                        v = self._anim_value(data + off, f, b['rotscale'][c], r) if off > 0 else 0.0
                         ang.append(v if delta else v + b['rot'][c])
                     quat = angle_quaternion(*ang)
                 if flags & ANIM_RAWPOS:
@@ -344,7 +363,7 @@ class Model:
                     p = []
                     for c in range(3):
                         off = r.i16(pv + c * 2)
-                        v = self._anim_value(pv + off, f, b['posscale'][c]) if off > 0 else 0.0
+                        v = self._anim_value(pv + off, f, b['posscale'][c], r) if off > 0 else 0.0
                         p.append(v if delta else v + b['pos'][c])
                     pos = tuple(p)
                 pose[bone] = (pos, quat)

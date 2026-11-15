@@ -4317,6 +4317,7 @@ bool idAnimator::CreateFrame( int currentTime, bool force ) {
 				break;
 
 			case JOINTMOD_WORLD:
+			case JOINTMOD_LOCAL_POST:
 				joints[0].SetRotation( joints[0].ToMat3() * jointMod->mat );
 				break;
 
@@ -4331,6 +4332,7 @@ bool idAnimator::CreateFrame( int currentTime, bool force ) {
 				break;
 
 			case JOINTMOD_LOCAL:
+			case JOINTMOD_LOCAL_POST:
 				joints[0].SetTranslation( joints[0].ToVec3() + jointMod->pos );
 				break;
 
@@ -4375,6 +4377,10 @@ bool idAnimator::CreateFrame( int currentTime, bool force ) {
 				joints[i].SetRotation( jointMod->mat * joints[parentNum].ToMat3() );
 				break;
 
+			case JOINTMOD_LOCAL_POST:
+				joints[i].SetRotation( ( joints[i].ToMat3() * jointMod->mat ) * joints[parentNum].ToMat3() );
+				break;
+
 			case JOINTMOD_WORLD:
 				joints[i].SetRotation( ( joints[i].ToMat3() * joints[parentNum].ToMat3() ) * jointMod->mat );
 				break;
@@ -4391,6 +4397,7 @@ bool idAnimator::CreateFrame( int currentTime, bool force ) {
 				break;
 
 			case JOINTMOD_LOCAL:
+			case JOINTMOD_LOCAL_POST:
 				joints[i].SetTranslation( joints[parentNum].ToVec3() + ( joints[i].ToVec3() + jointMod->pos ) * joints[parentNum].ToMat3() );
 				break;
 

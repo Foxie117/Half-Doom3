@@ -805,7 +805,16 @@ def gui_text():
     # clicked; everything here is placed with cstAnchor instead (the Mars renderDef too: engine patch)
     dialogs = [new_game_dialog(), load_dialog(), save_dialog(), overwrite_dialog(), quit_dialog(), credits_dialog(), options_dialog(),
                advanced_dialog()]                  # first: options_dialog sets KB_MAX_SCROLL for wheel_scroll
-    desktop = W('Desktop', 'rect\t\t0, 0, 640, 480', 'backcolor\t0, 0, 0, ("gui::inGame" == 0)', 'menugui\t\t1',
+    # two layers for the HL2 console (engine: idSessionLocal::Draw, Con_HL2DrawUnderDialogs): HL2's windows stack
+    # by focus, so with the console behind a dialog the menu is drawn without its dialogs, then the console, then
+    # the dialogs alone; the named events switch the layers for those passes (a second Redraw in one frame doesn't
+    # evaluate the windows' expressions again). The black behind the main menu is the base's, not the desktop's.
+    # The engine passes the mouse hover through windows named HL2MenuLayer* to the layer under them (Window.cpp).
+    full = 'rect\t\t0, 0, 640, 480'
+    base = W('HL2MenuLayerBase', full, kids=[W('HL2MenuBlack', full, 'backcolor\t0, 0, 0, ("gui::inGame" == 0)')]
+             + backgrounds() + main_menu())
+    dialog_layer = W('HL2MenuLayerDialogs', full, kids=dialogs)
+    desktop = W('Desktop', 'rect\t\t0, 0, 640, 480', 'backcolor\t0, 0, 0, 0', 'menugui\t\t1',
                 'scaleto43\t0',
                 ev('onActivate', 'set "gui::drawGame" "1" ;', *close_dialogs()),
                 # the button released: on the desktop, the pressed button may be gone by then
@@ -820,7 +829,10 @@ def gui_text():
                 ev('onNamedEvent MouseWheelUp', *wheel_scroll(-1)),
                 ev('onNamedEvent saveGameOk', 'set "cmd" "close" ;'),
                 ev('onNamedEvent autosaveOverwriteError', 'set "gui::dlg_overwrite" "0" ;'),
-                kids=backgrounds() + main_menu() + dialogs)
+                ev('onNamedEvent conLayerBase', 'set "HL2MenuLayerDialogs::visible" "0" ;'),
+                ev('onNamedEvent conLayerDialogs', 'set "HL2MenuLayerBase::visible" "0" ;', 'set "HL2MenuLayerDialogs::visible" "1" ;'),
+                ev('onNamedEvent conLayerAll', 'set "HL2MenuLayerBase::visible" "1" ;', 'set "HL2MenuLayerDialogs::visible" "1" ;'),
+                kids=[base, dialog_layer])
     return ('// D3HL2: built by tools/build_menu.py, Doom 3\'s main / pause menu in Half-Life 2\'s look\n'
             + desktop + '\n')
 

@@ -50,6 +50,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Trigger.h"
 
 #include "Game_local.h"
+#include "D3HL2_Intro.h"
 
 const int NUM_RENDER_PORTAL_BITS	= idMath::BitsForInteger( PS_BLOCK_ALL );
 
@@ -1221,6 +1222,8 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
 
 	MapPopulate();
 
+	HL2Intro().MapStart( mapName );	// D3HL2: HL2's intro over Doom's opening (new game in mars_city1)
+
 	mpGame.Reset();
 
 	mpGame.Precache();
@@ -1531,6 +1534,8 @@ void idGameLocal::MapShutdown( void ) {
 	Printf( "----- Game Map Shutdown -----\n" );
 
 	gamestate = GAMESTATE_SHUTDOWN;
+	HL2Intro().Shutdown();	// D3HL2: its own render world
+	HL2Intro().StopMusic();
 
 	if ( gameRenderWorld ) {
 		// clear any debug lines, text, and polygons

@@ -164,6 +164,27 @@ private:
 	int							surfaceNum;			// number of the static surface created for this mesh
 
 	void						TransformVerts( idDrawVert *verts, const idJointMat *joints );
+
+public:
+	// D3HL2: Source flexes (vertex morphs) from a .md5flex beside the md5mesh (tools/hl2_flex.py), applied after skinning
+	struct hl2FlexVert_t {
+		int						vert;
+		float					side;		// 0..1: the blend between the flex's own weight and its pair's
+		int						joint;		// the vertex's first joint: the delta rides it
+		idVec3					local;		// the delta in that joint's bind space
+		idVec2					st;			// the texture coordinates' shift (eyeballs: the iris stays put)
+	};
+	struct hl2Flex_t {
+		int						desc, pair;
+		float					target[4];
+		int						firstVert, numVerts;
+	};
+	idList<hl2Flex_t>			hl2Flexes;
+	idList<hl2FlexVert_t>		hl2FlexVerts;
+	idList<int>					hl2FlexSTVerts;		// the vertices with a texture coordinate shift, reset every frame
+	int							HL2VertexJoint( int vert ) const;
+	void						ApplyHL2Flexes( idDrawVert *verts, const struct renderEntity_s *ent, const idJointMat *entJoints ) const;
+private:
 	void						TransformScaledVerts( idDrawVert *verts, const idJointMat *joints, float scale );
 };
 
@@ -192,6 +213,7 @@ private:
 	idList<idMD5Mesh>			meshes;
 
 	void						CalculateBounds( const idJointMat *joints );
+	void						LoadHL2Flexes( const idJointMat *poseMat3 );	// D3HL2
 	void						GetFrameBounds( const renderEntity_t *ent, idBounds &bounds ) const;
 	void						DrawJoints( const renderEntity_t *ent, const struct viewDef_s *view ) const;
 	void						ParseJoint( idLexer &parser, idMD5Joint *joint, idJointQuat *defaultPose );

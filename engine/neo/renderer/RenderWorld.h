@@ -161,6 +161,8 @@ typedef struct renderEntity_s {
 	int						timeGroup;
 	int						xrayIndex;
 	float					hl2Darken;				// D3HL2: 0..1, light on the entity's surfaces fades to black (AR2 dissolve)
+	const float *			hl2FlexWeights;			// D3HL2: weights of the model's Source flexes (.md5flex), by flexdesc
+	int						hl2NumFlexWeights;
 } renderEntity_t;
 
 

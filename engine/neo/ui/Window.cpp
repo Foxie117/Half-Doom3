@@ -456,6 +456,32 @@ const char *idWindow::RouteMouseCoords(float xd, float yd) {
 	int c = children.Num();
 	while (c > 0) {
 		idWindow *child = children[--c];
+		// D3HL2: a menu layer (mainmenu.gui's HL2MenuLayer*, full screen, nothing of its own) only passes the hover
+		// to what is in it; over none of that it goes on to the layer under it (the menu items under the dialogs'
+		// layer got no hover: no highlight, no rollover sound)
+		if ( child->visible && !child->noEvents && !idStr::Icmpn( child->name, "HL2MenuLayer", 12 ) ) {
+			if ( overChild == child ) {
+				overChild = NULL;
+			}
+			child->RouteMouseCoords( xd, yd );
+			if ( child->overChild ) {
+				// the cursor is on this layer: the layers under it lose their hover
+				while ( c > 0 ) {
+					idWindow *under = children[--c];
+					if ( under->overChild && !idStr::Icmpn( under->name, "HL2MenuLayer", 12 ) ) {
+						under->overChild->MouseExit();
+						str = under->overChild->cmd;
+						if ( str.Length() ) {
+							gui->GetDesktop()->AddCommand( str );
+							under->overChild->cmd = "";
+						}
+						under->overChild = NULL;
+					}
+				}
+				return "";
+			}
+			continue;
+		}
 		if (child->visible && !child->noEvents && child->Contains(child->drawRect, gui->CursorX(), gui->CursorY())) {
 
 			dc->SetCursor(child->cursor);

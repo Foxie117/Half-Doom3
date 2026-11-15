@@ -41,6 +41,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "WorldSpawn.h"
 #include "Fx.h"
 #include "Misc.h"
+#include "D3HL2_GMan.h"
+#include "D3HL2_Intro.h"
 
 #include "SysCmds.h"
 

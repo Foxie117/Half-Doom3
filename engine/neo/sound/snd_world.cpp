@@ -1870,6 +1870,11 @@ void idSoundWorldLocal::AddChannelContribution( idSoundEmitterLocal *sound, idSo
 				if (enviroSuitActive) {
 					alSourcei(chan->openalSource, AL_DIRECT_FILTER, listenerFilters[0]);
 					alSource3i(chan->openalSource, AL_AUXILIARY_SEND_FILTER, listenerSlot, 0, listenerFilters[1]);
+				} else if ( chan->parms.soundClass == 1 ) {
+					// D3HL2: sound class 1, HL2's intro (music, G-Man's lines, the flash; hl2_intro.sndshd): dry, not
+					// in the map's reverb (user: "an echo in G-Man's voice")
+					alSourcei(chan->openalSource, AL_DIRECT_FILTER, AL_FILTER_NULL);
+					alSource3i(chan->openalSource, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL);
 				} else {
 					alSourcei(chan->openalSource, AL_DIRECT_FILTER, AL_FILTER_NULL);
 					alSource3i(chan->openalSource, AL_AUXILIARY_SEND_FILTER, listenerSlot, 0, AL_FILTER_NULL);

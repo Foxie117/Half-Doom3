@@ -152,6 +152,13 @@ private:
 	float				hl2GrabX, hl2GrabY;
 	bool				HL2Cursor( float &x, float &y ) const;
 	bool				HL2Press( void );
+public:
+	// HL2's windows stack by focus: a click outside the console puts it behind the menu's dialogs (it stays open,
+	// the keys go to the menu), a click on it brings it to the front; idSessionLocal::Draw draws it between the
+	// menu and its dialogs then (Con_HL2DrawUnderDialogs)
+	bool				hl2Behind;
+	bool				hl2DrawingUnder;
+private:
 	void				HL2Track( float screenW, float screenH );
 	// the completion list under the entry line (vgui CConsolePanel)
 	idStrList			hl2Matches;
@@ -171,6 +178,17 @@ enum { HL2DRAG_MOVE = 1, HL2DRAG_RIGHT = 2, HL2DRAG_BOTTOM = 4, HL2DRAG_LEFT = 8
 
 static idConsoleLocal localConsole;
 idConsole	*console = &localConsole;
+
+// D3HL2: the console behind the menu's dialogs (idConsoleLocal::hl2Behind)
+bool Con_HL2Behind( void ) {
+	return localConsole.hl2Behind && localConsole.Active();
+}
+
+void Con_HL2DrawUnderDialogs( void ) {
+	localConsole.hl2DrawingUnder = true;
+	localConsole.Draw( false );
+	localConsole.hl2DrawingUnder = false;
+}
 
 idCVar idConsoleLocal::con_speed( "con_speed", "3", CVAR_SYSTEM, "speed at which the console moves up and down" );
 idCVar idConsoleLocal::con_notifyTime( "con_notifyTime", "3", CVAR_SYSTEM, "time messages are displayed onscreen when console is pulled up" );
@@ -418,6 +436,8 @@ void idConsoleLocal::Init( void ) {
 	int		i;
 
 	keyCatching = false;
+	hl2Behind = false;
+	hl2DrawingUnder = false;
 
 	lastKeyEvent = -1;
 	nextKeyEvent = CONSOLE_FIRSTREPEAT;
@@ -492,6 +512,7 @@ idConsoleLocal::Close
 */
 void	idConsoleLocal::Close() {
 	keyCatching = false;
+	hl2Behind = false;
 	SetDisplayFraction( 0 );
 	displayFrac = 0;	// don't scroll to that point, go immediately
 	ClearNotifyLines();
@@ -891,6 +912,7 @@ bool	idConsoleLocal::ProcessEvent( const sysEvent_t *event, bool forceAccept ) {
 			}
 			consoleField.Clear();
 			keyCatching = true;
+			hl2Behind = false;
 			if ( idKeyInput::IsDown( K_SHIFT ) && event->evValue != K_ESCAPE ) {
 				// if the shift key is down, don't open the console as much
 				// except we used shift+esc.
@@ -908,6 +930,12 @@ bool	idConsoleLocal::ProcessEvent( const sysEvent_t *event, bool forceAccept ) {
 		return false;
 	}
 
+	// D3HL2: behind the menu's dialogs the keys are theirs; a click on the console brings it back to the front
+	const bool hl2Window = con_hl2Style.GetBool() && hl2Fonts && !forceAccept;
+	if ( hl2Window && hl2Behind && !( event->evType == SE_KEY && event->evValue == K_MOUSE1 ) ) {
+		return false;
+	}
+
 	// handle key and character events
 	if ( event->evType == SE_CHAR ) {
 		// never send the console key as a character
@@ -919,8 +947,13 @@ bool	idConsoleLocal::ProcessEvent( const sysEvent_t *event, bool forceAccept ) {
 
 	if ( event->evType == SE_KEY ) {
 		// D3HL2: clicks outside the window go to the menu under it
-		if ( event->evValue == K_MOUSE1 && con_hl2Style.GetBool() && hl2Fonts && !forceAccept ) {
-			return event->evValue2 ? HL2Press() : hl2Drag != 0;
+		if ( event->evValue == K_MOUSE1 && hl2Window ) {
+			if ( event->evValue2 ) {
+				const bool on = HL2Press();
+				hl2Behind = !on;
+				return on;
+			}
+			return hl2Drag != 0;
 		}
 
 		// ignore up key events
@@ -1175,6 +1208,9 @@ void idConsoleLocal::DrawSolidConsole( float frac ) {
 
 	// D3HL2: a window that opens whole, like HL2's
 	if ( con_hl2Style.GetBool() && hl2Fonts ) {
+		if ( hl2Behind && !hl2DrawingUnder && sessLocal.GetActiveMenu() ) {
+			return;		// drawn under the menu's dialogs (Con_HL2DrawUnderDialogs)
+		}
 		if ( frac > 0.0f ) {
 			DrawHL2Console( frac >= 1.0f && finalFrac == 0.0f );
 		}
@@ -1609,7 +1645,7 @@ void idConsoleLocal::DrawHL2Console( bool fullScreen ) {
 			for ( int k = 0; k < n; k++ ) {
 				int color = idStr::ColorIndex( text_p[k] >> 8 );
 				if ( color != lastColor ) {
-					whole += C_COLOR_ESCAPE;
+					whole += (char)C_COLOR_ESCAPE;	// an int would append its number ("94")
 					whole += (char)( '0' + color );
 					lastColor = color;
 				}

@@ -27,6 +27,8 @@ set(src_game_mod
 	game/D3HL2_CombineBall.cpp
 	game/D3HL2_GravityGun.cpp
 	game/D3HL2_Suit.cpp
+	game/D3HL2_GMan.cpp
+	game/D3HL2_Intro.cpp
 )
 
 set(src_d3xp_mod

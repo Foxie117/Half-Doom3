@@ -23,11 +23,14 @@ import build_hev  # noqa: E402
 import build_hl2_arms  # noqa: E402
 import build_pda  # noqa: E402
 import build_hud  # noqa: E402
+import build_intro  # noqa: E402
 import build_menu  # noqa: E402
 import build_sprites  # noqa: E402
 import build_weapon_defs  # noqa: E402
 import make_d3font  # noqa: E402
 import md5_to_ase  # noqa: E402
+import hl2_flex  # noqa: E402
+import hl2_scene  # noqa: E402
 import port_sounds  # noqa: E402
 import port_viewmodels  # noqa: E402
 
@@ -92,6 +95,25 @@ def fonts(resource, mod):
             make_d3font.build(os.path.join(resource, ttf), out, size)
 
 
+def intro(vpks, game, mod):
+    """G-Man's face and lines (hl2_flex: morphs, rules, phonemes from the original wavs' VDAT chunks), his scene with
+    its gestures (hl2_scene), the intro's sounds and blend modes (build_intro); expressions/phonemes.txt the visemes"""
+    out = os.path.join(mod, 'models', 'md5', 'hl2', 'gman')
+    wavs = []
+    for n in build_intro.LINES:
+        src = vpks.get('sound/vo/gman_misc/gman_%s.wav' % n)
+        port_sounds.convert(src, os.path.join(mod, 'sound', 'hl2', 'vo', 'gman_misc', 'gman_%s.wav' % n))
+        wavs.append(src)
+    hl2_flex.main(os.path.join(port_viewmodels.WORK, 'models', 'gman_high.mdl'), out, 'gman_high', *wavs, mod=mod)
+    vpks.get('models/gman_gestures.mdl')
+    vpks.get('models/gman_gestures.ani')
+    vpks.get('scenes/scenes.image')
+    hl2_scene.main(port_viewmodels.WORK, mod)
+    os.makedirs(os.path.join(mod, 'expressions'), exist_ok=True)
+    shutil.copy2(os.path.join(game, 'expressions', 'phonemes.txt'), os.path.join(mod, 'expressions', 'phonemes.txt'))
+    build_intro.main(game, mod)
+
+
 def main(doom, hl2, mod):
     base = os.path.join(doom, 'base')
     game = os.path.join(hl2, 'hl2')
@@ -130,6 +152,8 @@ def main(doom, hl2, mod):
     build_pda.main(base, mod)
     step('menu')
     build_menu.main(base, game, mod)
+    step('intro')
+    intro(vpks, game, mod)
     print('done', mod)
 
 

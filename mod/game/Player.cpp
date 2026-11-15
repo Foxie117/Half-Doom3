@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "ai/AI.h"
 #include "WorldSpawn.h"
 #include "Player.h"
+#include "D3HL2_Intro.h"
 #include "Camera.h"
 #include "Fx.h"
 #include "Misc.h"
@@ -5166,7 +5167,7 @@ void idPlayer::UpdateViewAngles( void ) {
 		}
 	}
 
-	if ( !noclip && ( gameLocal.inCinematic || privateCameraView || gameLocal.GetCamera() || influenceActive == INFLUENCE_LEVEL2 || objectiveSystemOpen ) ) {
+	if ( !noclip && ( gameLocal.inCinematic || privateCameraView || gameLocal.GetCamera() || influenceActive == INFLUENCE_LEVEL2 || objectiveSystemOpen || HL2Intro().LocksPlayer() ) ) {
 		// no view changes at all, but we still want to update the deltas or else when
 		// we get out of this mode, our view will snap to a kind of random angle
 		UpdateDeltaViewAngles( viewAngles );
@@ -6036,6 +6037,9 @@ void idPlayer::EvaluateControls( void ) {
 	UpdateViewAngles();
 }
 
+// D3HL2: HL2's noclip speed (idPlayer::AdjustSpeed)
+static idCVar sv_noclipspeed( "sv_noclipspeed", "2", CVAR_GAME | CVAR_FLOAT | CVAR_ARCHIVE, "D3HL2: noclip speed as HL2's (its default 5 felt too fast in Doom): times 320 units a second (Shift halves it); 0: Doom's pm_noclipspeed" );
+
 /*
 ==============
 idPlayer::AdjustSpeed
@@ -6052,7 +6056,12 @@ void idPlayer::AdjustSpeed( void ) {
 		speed = pm_spectatespeed.GetFloat();
 		bobFrac = 0.0f;
 	} else if ( noclip ) {
-		speed = pm_noclipspeed.GetFloat();
+		// D3HL2: HL2's sv_noclipspeed, times its sv_maxspeed 320 (CGameMovement::FullNoClipMove); halved while the
+		// run / sprint key is held (HL2's IN_SPEED); 0 keeps Doom's pm_noclipspeed
+		speed = sv_noclipspeed.GetFloat() > 0.0f ? sv_noclipspeed.GetFloat() * 320.0f : pm_noclipspeed.GetFloat();
+		if ( sv_noclipspeed.GetFloat() > 0.0f && ( usercmd.buttons & BUTTON_RUN ) ) {
+			speed *= 0.5f;
+		}
 		bobFrac = 0.0f;
 	} else if ( HL2SuitActive() && g_hl2Movement.GetBool() ) {
 		speed = HL2Sprint();		// D3HL2: HL2 walk / sprint on aux power instead of Doom's run and stamina
@@ -6577,6 +6586,15 @@ void idPlayer::Think( void ) {
 
 	if ( gameLocal.inCinematic && gameLocal.skipCinematic ) {
 		return;
+	}
+
+	// D3HL2: HL2's intro runs from here; while it shows G-Man the player neither moves nor shoots
+	HL2Intro().Think();
+	if ( HL2Intro().LocksPlayer() ) {
+		usercmd.forwardmove = 0;
+		usercmd.rightmove = 0;
+		usercmd.upmove = 0;
+		usercmd.buttons = 0;
 	}
 
 	// clear the ik before we do anything else so the skeleton doesn't get updated twice
