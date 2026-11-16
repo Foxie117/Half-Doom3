@@ -40,7 +40,7 @@ Windows SmartScreen may warn about the installer because it is not signed.
 
 ## Status
 
-**Version 0.8.3 beta.** Playable, not finished. See [Issues](../../issues) for what is missing or wrong.
+**Version 0.8.4 beta.** Playable, not finished. See [Issues](../../issues) for what is missing or wrong.
 
 - All HL2 weapons with their alternate fire, including the gravity gun, on HL2's models, sounds and numbers;
   the gravity gun pulls Doom's pickups in as physics objects and throws monster shots back; from Hell on it is

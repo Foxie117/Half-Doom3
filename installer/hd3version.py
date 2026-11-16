@@ -1,5 +1,5 @@
 """The version of this build, shared by the installer and the launcher. The GitHub release tag is 'v' + VERSION."""
-VERSION = '0.8.3-beta'
+VERSION = '0.8.4-beta'
 REPO = 'Foxie117/Half-Doom3'
 SETUP_ASSET = 'HalfDoom3-Setup.exe'
 
