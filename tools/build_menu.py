@@ -743,7 +743,8 @@ def options_pages():
             checkbox('GMDoubleVision', 250, 172, 'Double vision when hurt', 'g_doubleVision', w=230),
             checkbox('GMViewLag', 35, 198, 'Weapon sway (HL2 view model lag)', 'g_hl2ViewModelLag', w=300),
             checkbox('GMMovement', 35, 224, 'Half-Life 2 movement (off: Doom 3 movement)', 'g_hl2Movement', w=400),
-            checkbox('GMFastSwitch', 35, 250, 'Fast weapon switch (no click to confirm)', 'hud_fastswitch', w=400)]
+            checkbox('GMFastSwitch', 35, 250, 'Fast weapon switch (no click to confirm)', 'hud_fastswitch', w=400),
+            checkbox('GMDiscord', 35, 276, 'Discord Rich Presence', 'g_hl2DiscordRPC', w=400)]
     pages.append(W('PageGame', rect(0, 0, 495, 313), 'visible\t("gui::opt_tab" == 5)', kids=kids))
     return pages
 

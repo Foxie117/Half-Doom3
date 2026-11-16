@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "ai/AI.h"
 #include "WorldSpawn.h"
 #include "Player.h"
+#include "D3HL2_Notice.h"
 #include "D3HL2_Intro.h"
 #include "Camera.h"
 #include "Fx.h"
@@ -1034,6 +1035,8 @@ idPlayer::idPlayer() {
 	hl2BobTime				= 0.0f;
 	hl2SuitZooming			= false;
 	hl2AdmireEnd			= 0;
+	hl2AdmireThen			= -1;
+	hl2AdmirePending		= false;
 	hl2SongEmitter			= NULL;
 	hl2SongEnd				= 0;
 	hl2IntroWeaponOff		= false;
@@ -3646,9 +3649,10 @@ void idPlayer::GivePDA( const char *pdaName, idDict *item )
 
 		if ( inventory.pdas.Num() == 1 ) {
 			GetPDA()->RemoveAddedEmailsAndVideos();
-			if ( !objectiveSystemOpen ) {
-				// D3HL2: through the weapon, so the first PDA comes up in the hands too; Doom opened the gui directly
-				HL2Admire();
+			if ( !objectiveSystemOpen && weapon_pda >= 0 ) {
+				// D3HL2: through the weapon, so the first PDA comes up in the hands; Doom opened the gui directly. No
+				// admire here: the suit comes later, at the armory (HL2GiveSuit)
+				SelectWeapon( weapon_pda, true );
 			}
 			objectiveSystem->HandleNamedEvent( "showPDATip" );
 			//ShowTip( spawnArgs.GetString( "text_infoTitle" ), spawnArgs.GetString( "text_firstPDA" ), true );
@@ -3902,7 +3906,9 @@ void idPlayer::SelectWeapon( int num, bool force ) {
 		return;
 	}
 
-	if ( ( num != weapon_pda ) && HL2NoWeapons() ) {
+	// D3HL2: the first PDA's admire (weapon_hl2_hands) is a PDA too: on Mars City before the suit the no-weapons toggle
+	// turned it into hiding the fists: no hands, no PDA, no fists, no attack (user 2026-11-16)
+	if ( ( num != weapon_pda ) && num != SlotForWeapon( "weapon_hl2_hands" ) && HL2NoWeapons() ) {
 		num = weapon_fists;
 		hiddenWeapon ^= 1;
 		if ( hiddenWeapon && weapon.GetEntity() ) {
@@ -5088,6 +5094,13 @@ void idPlayer::BobCycle( const idVec3 &pushVelocity ) {
 	}
 	viewBobAngles.roll += delta;
 
+	// D3HL2: HL2's camera doesn't bob or tilt with walking, strafing or crouching (only the view model bobs, and the
+	// cycle above still drives it and the footsteps); its step-up smoothing and the landing below stay (user 2026-11-16)
+	const bool hl2NoBob = g_hl2Movement.GetBool() && !gameLocal.isMultiplayer;
+	if ( hl2NoBob ) {
+		viewBobAngles.Zero();
+	}
+
 	// calculate position for view bobbing
 	viewBob.Zero();
 
@@ -5115,7 +5128,7 @@ void idPlayer::BobCycle( const idVec3 &pushVelocity ) {
 	}
 
 	// add bob height after any movement smoothing
-	bob = bobfracsin * xyspeed * pm_bobup.GetFloat();
+	bob = hl2NoBob ? 0.0f : bobfracsin * xyspeed * pm_bobup.GetFloat();
 	if ( bob > 6 ) {
 		bob = 6;
 	}
@@ -8913,7 +8926,7 @@ void idPlayer::ShowTip( const char *title, const char *tip, bool autoHide ) {
 	if ( tipUp ) {
 		return;
 	}
-	hud->SetStateString( "tip", tip );
+	HL2SetNoticeText( hud, "tip", tip, 22 );	// D3HL2: the notice box fits it
 	hud->SetStateString( "tiptitle", title );
 	hud->HandleNamedEvent( "tipWindowUp" );
 	if ( autoHide ) {
@@ -9004,30 +9017,38 @@ idPlayer::CanShowWeaponViewmodel
 ===============
 idPlayer::HL2Admire
 
-D3HL2: the suit is on: Gordon looks at his hands, then the first PDA comes up
+D3HL2: the suit is on (with the armory's pistol and armor): Gordon looks at his hands in their HEV gloves, then the
+weapon the pickup switched to comes up (user 2026-11-16: not at the first PDA, which comes before the suit now).
+HL2GiveSuit asks for it; it starts a frame later, after the pickup's own ui_autoSwitch, and returns to that weapon
 ===============
 */
 void idPlayer::HL2Admire( void ) {
 	const int hands = SlotForWeapon( "weapon_hl2_hands" );
 	const idDict *def = gameLocal.FindEntityDefDict( "weapon_hl2_hands", false );
 	if ( hands < 0 || !def ) {
-		if ( weapon_pda >= 0 ) {
-			SelectWeapon( weapon_pda, true );
-		}
 		return;
 	}
+	hl2AdmireThen = idealWeapon;
 	inventory.weapons |= ( 1 << hands );
 	SelectWeapon( hands, true );
 	hl2AdmireEnd = gameLocal.time + def->GetInt( "hl2_admire_ms", "4000" );
 }
 
 void idPlayer::HL2AdmireThink( void ) {
+	if ( hl2AdmirePending && weaponEnabled && !gameLocal.inCinematic ) {
+		hl2AdmirePending = false;
+		HL2Admire();
+	}
 	if ( hl2AdmireEnd && gameLocal.time >= hl2AdmireEnd ) {
 		hl2AdmireEnd = 0;
-		inventory.weapons &= ~( 1 << SlotForWeapon( "weapon_hl2_hands" ) );
-		if ( weapon_pda >= 0 ) {
-			SelectWeapon( weapon_pda, true );
+		const int hands = SlotForWeapon( "weapon_hl2_hands" );
+		inventory.weapons &= ~( 1 << hands );
+		int then = hl2AdmireThen;
+		if ( then < 0 || then == hands || !( inventory.weapons & ( 1 << then ) ) ) {
+			then = weapon_fists;
 		}
+		hl2AdmireThen = -1;
+		SelectWeapon( then, true );
 	}
 }
 

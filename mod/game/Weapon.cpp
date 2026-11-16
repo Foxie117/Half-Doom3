@@ -975,6 +975,11 @@ void idWeapon::GetWeaponDef( const char *objectname, int ammoinclip ) {
 	if ( owner && owner->hl2MegaPhysCannon && objectname && !idStr::Icmp( objectname, "weapon_chainsaw" ) ) {
 		objectname = "weapon_hl2_superphyscannon";
 	}
+	// D3HL2: the PDA comes up in the marine's own arms before the suit (weapon_pda_doom, tools/build_hl2_arms.py)
+	if ( owner && !owner->HL2HasSuit() && objectname && !idStr::Icmp( objectname, "weapon_pda" ) &&
+		gameLocal.FindEntityDefDict( "weapon_pda_doom", false ) ) {
+		objectname = "weapon_pda_doom";
+	}
 	const char *shader;
 	const char *objectType;
 	const char *vmodel;

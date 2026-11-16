@@ -29,6 +29,9 @@ set(src_game_mod
 	game/D3HL2_Suit.cpp
 	game/D3HL2_GMan.cpp
 	game/D3HL2_Intro.cpp
+	game/D3HL2_Discord.cpp
+	game/D3HL2_DiscordIPC.cpp
+	game/D3HL2_Notice.cpp
 )
 
 set(src_d3xp_mod

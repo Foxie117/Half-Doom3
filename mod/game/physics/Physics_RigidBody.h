@@ -110,6 +110,9 @@ public:	// common physics interface
 
 	void					GetImpactInfo( const int id, const idVec3 &point, impactInfo_t *info ) const;
 	void					ApplyImpulse( const int id, const idVec3 &point, const idVec3 &impulse );
+	// D3HL2: SetAngularVelocity takes the body-space inertia tensor, right only while the body is unturned (or near
+	// round); a long object held by the gravity gun spun about the wrong axis, barely turning. This one is world space
+	void					HL2SetWorldAngularVelocity( const idVec3 &newAngularVelocity );
 	void					AddForce( const int id, const idVec3 &point, const idVec3 &force );
 	void					Activate( void );
 	void					PutToRest( void );

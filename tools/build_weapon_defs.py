@@ -324,12 +324,14 @@ entityDef damage_hl2_frag {
 
 CROSSBOW_BOLT = """
 // HL2 crossbow bolt: weapon_crossbow.cpp CCrossbowBolt. BOLT_AIR_VELOCITY 2500, SetGravity( 0.05 ) of 600,
-// sk_plr_dmg_crossbow 100, DMG_NEVERGIB. Sticking in walls and pinning bodies are not ported.
+// sk_plr_dmg_crossbow 100, DMG_NEVERGIB. In flight the bolt glows (m_nSkin = BOLT_SKIN_GLOW until it hits); in a wall
+// it stays, cold, for the level (BoltImpact's temp model, FTENT_NEVERDIE in single player).
 entityDef projectile_hl2_crossbow_bolt {
 	"spawnclass"				"idHL2CrossbowBolt"
 	"mins"						"-1 -1 -1"
 	"maxs"						"1 1 1"
 	"model"						"models/hl2/crossbow_bolt/crossbow_bolt.ase"
+	"skin"						"skins/hl2/crossbow_bolt_flight"
 	"def_damage"				"damage_hl2_crossbow_bolt"
 	"launchFromBarrel"			"0"
 	"health"					"0"

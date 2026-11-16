@@ -122,7 +122,7 @@ static SDL_Surface *window = NULL;
 #define SDL_WINDOW_FULLSCREEN SDL_FULLSCREEN
 #endif
 
-#define D3HL2_TITLE "Half Doom 3"
+#define D3HL2_TITLE "Half-Doom 3"
 
 #if SDL_VERSION_ATLEAST(3, 0, 0)
 

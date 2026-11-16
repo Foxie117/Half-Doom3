@@ -2,6 +2,12 @@
 
 // crossbow skin 1 (weapon_crossbow.cpp BOLT_SKIN_GLOW): the loaded bolt glows. v_crossbow.mdl's skin family
 // 1 puts "crossbow dirtmap_glow" (the same texture with a self-illuminated bolt) in place of "crossbow dirtmap"
+// the bolt in flight (CCrossbowBolt::Spawn: m_nSkin = BOLT_SKIN_GLOW "until we've hit the wall"): crossbow_bolt.mdl's
+// skin 1 is the red hot rebar_glow
+skin skins/hl2/crossbow_bolt_flight {
+	models/hl2/crossbow_bolt/rebar	models/hl2/crossbow_bolt/rebar_glow
+}
+
 skin skins/hl2/crossbow_bolt_glow {
 	models/weapons/hl2/crossbow/crossbow_dirtmap	models/weapons/hl2/crossbow/crossbow_dirtmap_glow
 }

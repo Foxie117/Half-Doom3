@@ -85,6 +85,7 @@ void idPlayer::HL2GiveSuit( void ) {
 			hl2SongEnd = HL2_SUIT_SONG_MS;
 		}
 		hiddenWeapon = false;
+		hl2AdmirePending = true;	// Gordon looks at his gloves (HL2AdmireThink, after the pickup's switch)
 	}
 }
 

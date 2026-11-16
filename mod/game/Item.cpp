@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Fx.h"
 #include "SmokeParticles.h"
 
+#include "D3HL2_Notice.h"
 #include "Item.h"
 
 /*
@@ -810,7 +811,7 @@ void idObjective::Event_Trigger( idEntity *activator ) {
 				shotName.SetFileExtension( ".tga" );
 				player->hud->SetStateString( "screenshot", shotName );
 				player->hud->SetStateString( "objective", "1" );
-				player->hud->SetStateString( "objectivetext", spawnArgs.GetString( "objectivetext" ) );
+				HL2SetNoticeText( player->hud, "objectivetext", spawnArgs.GetString( "objectivetext" ), 34 );	// D3HL2: the box fits it
 				player->hud->SetStateString( "objectivetitle", spawnArgs.GetString( "objectivetitle" ) );
 				player->GiveObjective( spawnArgs.GetString( "objectivetitle" ), spawnArgs.GetString( "objectivetext" ), shotName );
 
@@ -1385,7 +1386,7 @@ void idObjectiveComplete::Event_Trigger( idEntity *activator ) {
 		if ( spawnArgs.GetString( "inv_objective", NULL ) ) {
 			if ( player->hud ) {
 				player->hud->SetStateString( "objective", "2" );
-				player->hud->SetStateString( "objectivetext", spawnArgs.GetString( "objectivetext" ) );
+				HL2SetNoticeText( player->hud, "objectivetext", spawnArgs.GetString( "objectivetext" ), 34 );	// D3HL2: the box fits it
 				player->hud->SetStateString( "objectivetitle", spawnArgs.GetString( "objectivetitle" ) );
 				player->CompleteObjective( spawnArgs.GetString( "objectivetitle" ) );
 				PostEventMS( &EV_GetPlayerPos, 2000 );

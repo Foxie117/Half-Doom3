@@ -700,6 +700,8 @@ private:
 	idSoundEmitter *		hl2SongEmitter;		// not saved
 	int						hl2SongEnd;
 	int						hl2AdmireEnd;		// not saved
+	int						hl2AdmireThen;		// the weapon after the admire (not saved)
+	bool					hl2AdmirePending;	// the suit came: admire on the next frame, after the pickup's own switch (not saved)
 	static const int		NUM_LOGGED_ACCELS = 16;			// for weapon turning angle offsets
 	loggedAccel_t			loggedAccel[NUM_LOGGED_ACCELS];	// [currentLoggedAccel & (NUM_LOGGED_ACCELS-1)]
 	int						currentLoggedAccel;

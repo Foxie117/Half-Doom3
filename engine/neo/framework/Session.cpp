@@ -2133,7 +2133,7 @@ bool idSessionLocal::LoadGame( const char *saveName ) {
 	// if this isn't a savegame for the correct game, abort loadgame
 	if ( gamename != D3HL2_SAVE_NAME ) {
 		common->Warning( "Attempted to load an invalid savegame: %s", in.c_str() );
-		MessageBox( MSG_OK, "This saved game was made by an older version of Half Doom 3 and can't be loaded.", "LOAD GAME", true );
+		MessageBox( MSG_OK, "This saved game was made by an older version of Half-Doom 3 and can't be loaded.", "LOAD GAME", true );
 
 		loadingSaveGame = false;
 		fileSystem->CloseFile( savegameFile );
@@ -2741,6 +2741,17 @@ void idSessionLocal::Frame() {
 	//     (calling this from idSoundSystem::AsyncUpdate(), which runs in a separate thread
 	//      by default, causes a deadlock when calling idCommon->Warning())
 	CheckOpenALDeviceAndRecoverIfNeeded();
+
+	// D3HL2: Discord Rich Presence runs on the game's frames; in the menus (no map, or the game stopped under a gui)
+	// the mod's game DLL gets a tick about once a second ("In the menus", the on/off option)
+	if ( ( !mapSpawned || guiActive ) && !idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), "d3hl2" ) ) {
+		static int hl2DiscordNext = 0;
+		const int now = Sys_Milliseconds();
+		if ( now - hl2DiscordNext >= 0 ) {
+			hl2DiscordNext = now + 1000;
+			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "hl2_discord_tick\n" );
+		}
+	}
 
 	// Editors that completely take over the game
 	if ( com_editorActive && ( com_editors & ( EDITOR_RADIANT | EDITOR_GUI ) ) ) {

@@ -67,6 +67,9 @@ public:
 	bool					AllowStep( void ) const;
 	void					EnableDamage( bool enable, float duration );
 	virtual bool			Collide( const trace_t &collision, const idVec3 &velocity );
+	// D3HL2: until this time the next hard impact breaks it (HL2's physgun_interactions "onfirstimpact" "break",
+	// set by a gravity gun throw or punt); not saved, it lasts a few seconds
+	int						hl2BreakOnImpact;
 	virtual void			Killed( idEntity *inflictor, idEntity *attacker, int damage, const idVec3 &dir, int location );
 	virtual void			WriteToSnapshot( idBitMsgDelta &msg ) const;
 	virtual void			ReadFromSnapshot( const idBitMsgDelta &msg );

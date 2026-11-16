@@ -51,6 +51,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "Game_local.h"
 #include "D3HL2_Intro.h"
+#include "D3HL2_Discord.h"
 
 const int NUM_RENDER_PORTAL_BITS	= idMath::BitsForInteger( PS_BLOCK_ALL );
 
@@ -336,6 +337,8 @@ void idGameLocal::Init( void ) {
 	gamestate = GAMESTATE_NOMAP;
 
 	Printf( "...%d aas types\n", aasList.Num() );
+
+	HL2Discord().Init();	// D3HL2: Rich Presence, "In the menus"
 }
 
 /*
@@ -352,6 +355,8 @@ void idGameLocal::Shutdown( void ) {
 	}
 
 	Printf( "----- Game Shutdown -----\n" );
+
+	HL2Discord().Shutdown();	// D3HL2
 
 	mpGame.Shutdown();
 
@@ -1534,6 +1539,7 @@ void idGameLocal::MapShutdown( void ) {
 	Printf( "----- Game Map Shutdown -----\n" );
 
 	gamestate = GAMESTATE_SHUTDOWN;
+	HL2Discord().MapShutdown();	// D3HL2: back to the menus
 	HL2Intro().Shutdown();	// D3HL2: its own render world
 	HL2Intro().StopMusic();
 
@@ -2448,6 +2454,8 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 	// show any debug info for this frame
 	RunDebugInfo();
 	D_DrawDebugLines();
+
+	HL2Discord().Frame();	// D3HL2: Rich Presence, when the status changed
 
 	return ret;
 }

@@ -221,13 +221,25 @@ def span(text, name):
         i += 1
 
 
+NOTICE_CAP = 12        # the rounded top and bottom of the notice box; the middle stretches
+
+
 def notice_windows():
-    x, y, w, h = 160, 46, 320, 52
+    # the box's height is the game's: HL2SetNoticeText (D3HL2_Notice.cpp) wraps an objective's or tip's text as the
+    # engine does and sets gui::hl2n_h, up to six lines (a long objective was cut at one line, user 2026-11-16); the
+    # other notices set 52 themselves (notices())
+    x, y, w = 160, 46, 320
+    h = '"gui::hl2n_h"'
     state = '"gui::hl2n_mode"'
     fg = '1, 0.863, 0, 0.9'
     font = 'font\t\t"fonts/hl2verdana"\n\t\t\ttextscale\t' + scale(TALL_TEXT)
-    out = ['\n\twindowDef HL2Notice {\n\t\trect\t%d, %d, %d, %d\n\t\tcstAnchor\t4\n\t\tvisible\t(%s > 0)\n'
-           '\t\tbackground\t"guis/assets/hl2hud/box_320x52"\n\t\tmatcolor\t0, 0, 0, 0.55\n' % (x, y, w, h, state)]
+    out = ['\n\twindowDef HL2Notice {\n\t\trect\t%d, %d, %d, %s\n\t\tcstAnchor\t4\n\t\tvisible\t(%s > 0)\n' % (x, y, w, h, state)]
+    for name, rect, image in (('Top', '0, 0, %d, %d' % (w, NOTICE_CAP), 'box_320_top'),
+                              ('Mid', '0, %d, %d, (%s - %d)' % (NOTICE_CAP, w, h, 2 * NOTICE_CAP), ''),
+                              ('Bottom', '0, (%s - %d), %d, %d' % (h, NOTICE_CAP, w, NOTICE_CAP), 'box_320_bottom')):
+        bg = '\t\t\tbackground\t"guis/assets/hl2hud/%s"\n\t\t\tmatcolor\t0, 0, 0, 0.55\n' % image if image else \
+            '\t\t\tbackcolor\t0, 0, 0, 0.55\n'
+        out.append('\t\twindowDef HL2NoticeBox%s {\n\t\t\trect\t%s\n%s\t\t}\n' % (name, rect, bg))
     for event, mode, label, body in NOTICES:
         if label:
             out.append('\t\twindowDef HL2NoticeLabel%d {\n\t\t\trect\t10, 6, 300, 12\n\t\t\tvisible\t(%s == %d)\n'
@@ -236,10 +248,11 @@ def notice_windows():
             out.append('\t\twindowDef HL2NoticeBody%d {\n\t\t\trect\t10, %d, 300, 12\n\t\t\tvisible\t(%s == %d)\n'
                        '\t\t\ttext\t"gui::%s"\n\t\t\tforecolor\t1, 1, 1, 0.9\n\t\t\t%s\n\t\t}\n'
                        % (mode, 6 if not label else 22, state, mode, body, font))
-    # the objective's and the tip's long text
+    # the objective's and the tip's long text: down to the box's bottom (textTop 34 and 22 in HL2SetNoticeText)
     for name, mode_test, var in (('Obj', '%s <= 2' % state, 'objectivetext'), ('Tip', '%s == 7' % state, 'tip')):
-        out.append('\t\twindowDef HL2NoticeText%s {\n\t\t\trect\t10, %d, 300, 24\n\t\t\tvisible\t(%s)\n\t\t\ttext\t"gui::%s"\n'
-                   '\t\t\tforecolor\t1, 1, 1, 0.7\n\t\t\t%s\n\t\t}\n' % (name, 34 if name == 'Obj' else 22, mode_test, var, font))
+        top = 34 if name == 'Obj' else 22
+        out.append('\t\twindowDef HL2NoticeText%s {\n\t\t\trect\t10, %d, 300, (%s - %d)\n\t\t\tvisible\t(%s)\n\t\t\ttext\t"gui::%s"\n'
+                   '\t\t\tforecolor\t1, 1, 1, 0.7\n\t\t\t%s\n\t\t}\n' % (name, top, h, top, mode_test, var, font))
     out.append('\t\twindowDef HL2NoticeTimer {\n\t\t\trect\t0, 0, 0, 0\n\t\t\tnotime\t1\n\t\t\tonTime %d {\n'
                '\t\t\t\tset "gui::hl2n_mode" "0" ;\n\t\t\t}\n\t\t}\n\t}\n' % (NOTICE_SECONDS * 1000))
     return ''.join(out)
@@ -253,8 +266,10 @@ def notices(text, nl):
         a, b = found
         text = text[:a] + 'windowDef D3HL2Hide%s {%s\t\trect\t0, 0, 640, 480%s\t\tvisible\t0%s' % (name, nl, nl, nl) + text[a:b] + nl + '\t}' + text[b:]
     for event, mode, _, _ in NOTICES:
-        new, n = re.subn(r'(onNamedEvent %s\s*\{)' % event, lambda m: m.group(1) + nl + '\t\tset "gui::hl2n_mode" "%d" ;' % mode + nl
-                         + '\t\tresetTime "HL2NoticeTimer" "0" ;', text)
+        # objectives (1, 2) and tips (7) come with the height for their text (gui::hl2n_h); the rest are one line
+        fixed = '' if mode in (1, 2, 7) else nl + '\t\tset "gui::hl2n_h" "52" ;'
+        new, n = re.subn(r'(onNamedEvent %s\s*\{)' % event, lambda m: m.group(1) + nl + '\t\tset "gui::hl2n_mode" "%d" ;' % mode
+                         + fixed + nl + '\t\tresetTime "HL2NoticeTimer" "0" ;', text)
         assert n == 1, event
         text = new
     for event in NOTICE_CLOSE:
@@ -408,7 +423,15 @@ def main(base, mod):
     text = '// D3HL2: built by tools/build_hud.py from Doom 3 ' + os.path.basename(newest) + ' guis/hud.gui' + nl + text
 
     os.makedirs(os.path.join(mod, 'guis'), exist_ok=True)
-    rounded_box(os.path.join(mod, 'guis', 'assets', 'hl2hud', 'box_320x52.tga'), 320, 52, 6)
+    # the notice box in three: its rounded top and bottom (the halves of a 320 x 24 box), a plain middle that stretches
+    hud_assets = os.path.join(mod, 'guis', 'assets', 'hl2hud')
+    caps = os.path.join(hud_assets, 'box_320x24.tga')
+    rounded_box(caps, 320, 2 * NOTICE_CAP, 6)
+    with Image.open(caps) as full:
+        half = full.height // 2
+        full.crop((0, 0, full.width, half)).save(os.path.join(hud_assets, 'box_320_top.tga'))
+        full.crop((0, half, full.width, full.height)).save(os.path.join(hud_assets, 'box_320_bottom.tga'))
+    os.remove(caps)
     rounded_box(os.path.join(mod, 'guis', 'assets', 'hl2hud', 'box_150x32.tga'), 150, 32, 5)
     open(os.path.join(mod, 'guis', 'hud.gui'), 'w', encoding='latin1', newline='').write(text)
 

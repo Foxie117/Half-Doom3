@@ -278,6 +278,13 @@ def build_pda_def(base, mod):
     with open(os.path.join(mod, 'def', 'weapon_pda.def'), 'w', encoding='latin1', newline='\n') as f:
         f.write("// D3HL2: Doom 3 weapon_pda.def on HL2's HEV arms (tools/build_hl2_arms.py)\n")
         f.write(text.replace(TARGETS['pda'][0], 'models/md5/hl2_arms/pda.md5mesh'))
+        # before the suit the PDA comes up in the marine's own arms (user 2026-11-16), as the fists do:
+        # idWeapon::GetWeaponDef takes weapon_pda_doom while the player has no suit
+        doom_model = re.search(r'^model viewmodel_pda \{.*?^\}', text, re.S | re.M).group(0)
+        f.write('\n// the PDA before the suit: Doom\'s arms (idWeapon::GetWeaponDef)\n'
+                'entityDef weapon_pda_doom {\n\t"inherit"\t\t\t\t\t"weapon_pda"\n'
+                '\t"model_view"\t\t\t\t"viewmodel_pda_doom"\n}\n\n'
+                + doom_model.replace('model viewmodel_pda {', 'model viewmodel_pda_doom {', 1) + '\n')
 
 
 FISTS_OFFSET = '( -2 0 -5.5 )'     # Doom's sat for 4:3: at 16:9 the idle fists were under the screen's edge

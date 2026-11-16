@@ -75,6 +75,7 @@ idMoveable::idMoveable( void ) {
 	unbindOnDeath		= false;
 	allowStep			= false;
 	canDamage			= false;
+	hl2BreakOnImpact	= 0;
 }
 
 /*
@@ -272,6 +273,15 @@ bool idMoveable::Collide( const trace_t &collision, const idVec3 &velocity ) {
 	idEntity *ent;
 
 	v = -( velocity * collision.c.normal );
+	if ( hl2BreakOnImpact && gameLocal.time < hl2BreakOnImpact && v > minDamageVelocity ) {
+		// D3HL2: CPhysicsProp's first collision after a physgun launch with PROPINTER_PHYSGUN_FIRST_BREAK: it breaks
+		hl2BreakOnImpact = 0;
+		dir = velocity;
+		dir.NormalizeFast();
+		health = 0;
+		Killed( this, this, 1000, dir, INVALID_JOINT );
+		return false;
+	}
 	if ( v > BOUNCE_SOUND_MIN_VELOCITY && gameLocal.time > nextSoundTime ) {
 		f = v > BOUNCE_SOUND_MAX_VELOCITY ? 1.0f : idMath::Sqrt( v - BOUNCE_SOUND_MIN_VELOCITY ) * ( 1.0f / idMath::Sqrt( BOUNCE_SOUND_MAX_VELOCITY - BOUNCE_SOUND_MIN_VELOCITY ) );
 		if ( StartSound( "snd_bounce", SND_CHANNEL_ANY, 0, false, NULL ) ) {

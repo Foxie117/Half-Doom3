@@ -43,6 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Misc.h"
 #include "D3HL2_GMan.h"
 #include "D3HL2_Intro.h"
+#include "D3HL2_Discord.h"
 
 #include "SysCmds.h"
 
@@ -454,6 +455,17 @@ void Cmd_Notarget_f( const idCmdArgs &args ) {
 	}
 
 	gameLocal.Printf( "%s", msg );
+}
+
+/*
+==================
+Cmd_HL2DiscordTick_f
+
+D3HL2: the engine runs this about once a second in the menus, where no game frame runs (D3HL2_Discord.cpp)
+==================
+*/
+static void Cmd_HL2DiscordTick_f( const idCmdArgs &args ) {
+	HL2Discord().MenuTick();
 }
 
 /*
@@ -2341,6 +2353,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "god",					Cmd_God_f,					CMD_FL_GAME|CMD_FL_CHEAT,	"enables god mode" );
 	cmdSystem->AddCommand( "notarget",				Cmd_Notarget_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"disables the player as a target" );
 	cmdSystem->AddCommand( "upgrade_physcannon",	Cmd_HL2UpgradePhysCannon_f,	CMD_FL_GAME|CMD_FL_CHEAT,	"supercharges the gravity gun" );
+	cmdSystem->AddCommand( "hl2_discord_tick",		Cmd_HL2DiscordTick_f,		CMD_FL_GAME,				"D3HL2: Discord Rich Presence in the menus (the engine runs it)" );
 	cmdSystem->AddCommand( "noclip",				Cmd_Noclip_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"disables collision detection for the player" );
 	cmdSystem->AddCommand( "kill",					Cmd_Kill_f,					CMD_FL_GAME,				"kills the player" );
 	cmdSystem->AddCommand( "where",					Cmd_GetViewpos_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"prints the current view position" );

@@ -73,6 +73,21 @@ float idHL2GravityGun::EntityMass( idEntity *ent ) {
 	return ( mass > 0.0f ? mass : phys->GetMass() ) / D3_MASS_PER_KG;
 }
 
+// HL2 props' physgun_interactions: only props_junk/propane_tank001a has preferred_carryangles ("-90 0 0": carried on
+// its side, the valve toward the player) with "onfirstimpact" "break" (props_junk/harpoon002a: 0 0 0, impale). Doom's air
+// tanks are the propane tank's counterpart
+static bool HL2PropaneTank( idEntity *ent ) {
+	const char *def = ent ? ent->GetEntityDefName() : "";
+	return !idStr::Icmp( def, "moveable_explodingtank" ) || !idStr::Icmp( def, "moveable_burningtank" );
+}
+
+// PROPINTER_PHYSGUN_FIRST_BREAK: thrown or punted, the next hard impact breaks it
+static void HL2ArmFirstImpact( idEntity *ent ) {
+	if ( HL2PropaneTank( ent ) && ent->IsType( idMoveable::Type ) ) {
+		static_cast<idMoveable *>( ent )->hl2BreakOnImpact = gameLocal.time + 5000;
+	}
+}
+
 // VPhysicsIsFlesh: a monster's ragdoll, a bleeding ragdoll (Doom's env_ragdoll bodies), or one with flesh on its model
 bool idHL2GravityGun::IsFlesh( idEntity *ent ) {
 	if ( !ent || !ent->GetPhysics()->IsType( idPhysics_AF::Type ) ) {
@@ -200,6 +215,7 @@ int idHL2GravityGun::Primary( idPlayer *player ) {
 		}
 		effectPos = ent->GetPhysics()->GetAbsBounds().GetCenter();
 		Drop();
+		HL2ArmFirstImpact( ent );
 		idPhysics *phys = ent->GetPhysics();
 		for ( int i = 0; i < Max( 1, phys->GetNumClipModels() ); i++ ) {
 			phys->SetLinearVelocity( phys->GetLinearVelocity( i ) + forward * force, i );
@@ -251,6 +267,7 @@ int idHL2GravityGun::Primary( idPlayer *player ) {
 	phys->ApplyImpulse( body, phys->GetAbsBounds( body ).GetCenter(), forward * 15000.0f * D3_MASS_PER_KG );
 	phys->ApplyImpulse( body, tr.endpos, forward * mass * 600.0f * D3_MASS_PER_KG );
 	phys->Activate();
+	HL2ArmFirstImpact( ent );
 	return PRIMARY_PUNTED;
 }
 
@@ -338,6 +355,12 @@ int idHL2GravityGun::Secondary( idPlayer *player ) {
 		// AttachObject: held in front at the distance it was caught, at least past its own size
 		held = ent;
 		heldAxisValid = false;		// AttachEntity: the orientation it has now, relative to the player, is kept
+		if ( HL2PropaneTank( ent ) ) {
+			// ... unless the prop has preferred_carryangles: m_attachedAnglesPlayerSpace = those. The propane tank's
+			// -90 0 0 lays its long axis (model Z, Doom's air tank's too) along the view, the valve toward the player
+			heldAxisPlayer = idAngles( -90.0f, 0.0f, 0.0f ).ToMat3();
+			heldAxisValid = true;
+		}
 		heldBody = ( tr.c.id >= 0 && tr.c.id < phys->GetNumClipModels() ) ? tr.c.id : 0;
 		float radius = phys->GetAbsBounds().GetRadius( center );
 		holdDistance = Max( 24.0f + radius, 48.0f );
@@ -650,7 +673,7 @@ void idHL2GravityGun::Update( idPlayer *player ) {
 		if ( omega.Length() > HOLD_MAX_ANGULAR ) {
 			omega *= HOLD_MAX_ANGULAR / omega.Length();
 		}
-		phys->SetAngularVelocity( omega, heldBody );
+		static_cast<idPhysics_RigidBody *>( phys )->HL2SetWorldAngularVelocity( omega );
 	} else {
 		phys->SetAngularVelocity( phys->GetAngularVelocity( heldBody ) * 0.5f, heldBody );
 	}

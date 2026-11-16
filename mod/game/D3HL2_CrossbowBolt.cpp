@@ -54,7 +54,12 @@ static bool HL2BoltSolid( idEntity *ent ) {
 		!ent->IsType( idAFAttachment::Type ) && !ent->IsType( idMoveable::Type ) );
 }
 
-// the bolt in the surface it hit; the model's pivot is 8 units back from its tip (CreateCrossbowBolt)
+// the bolt in the surface it hit; the model's pivot is 8 units back from its tip (CreateCrossbowBolt). HL2 keeps it
+// for good in single player (FTENT_NEVERDIE; the stuck bolts went after 2 s here, user 2026-11-16: "didn't see the
+// bolts' model work"); seconds 0 keeps it, the oldest of more than HL2_MAX_STUCK_BOLTS going
+static const int HL2_MAX_STUCK_BOLTS = 64;
+static idList< idEntityPtr<idEntity> > hl2StuckBolts;
+
 void idHL2CrossbowBolt::Stick( const idVec3 &wall, const idVec3 &dir, float seconds ) {
 	idDict args;
 	args.Set( "classname", "func_static" );
@@ -66,7 +71,22 @@ void idHL2CrossbowBolt::Stick( const idVec3 &wall, const idVec3 &dir, float seco
 	gameLocal.SpawnEntityDef( args, &ent );
 	if ( ent ) {
 		ent->SetAxis( idHL2Missile::ModelAxis( dir ) );
-		ent->PostEventSec( &EV_Remove, seconds );
+		if ( seconds > 0.0f ) {
+			ent->PostEventSec( &EV_Remove, seconds );
+		} else {
+			for ( int i = hl2StuckBolts.Num() - 1; i >= 0; i-- ) {
+				if ( !hl2StuckBolts[ i ].GetEntity() ) {
+					hl2StuckBolts.RemoveIndex( i );		// gone with an earlier level, or removed
+				}
+			}
+			while ( hl2StuckBolts.Num() >= HL2_MAX_STUCK_BOLTS ) {
+				hl2StuckBolts[ 0 ].GetEntity()->PostEventMS( &EV_Remove, 0 );
+				hl2StuckBolts.RemoveIndex( 0 );
+			}
+			idEntityPtr<idEntity> p;
+			p = ent;
+			hl2StuckBolts.Append( p );
+		}
 	}
 }
 
@@ -130,7 +150,7 @@ bool idHL2CrossbowBolt::Collide( const trace_t &collision, const idVec3 &velocit
 
 	const bool stopped = idProjectile::Collide( collision, velocity );
 	if ( world && !noImpact ) {
-		Stick( point, dir, spawnArgs.GetFloat( "stuck_time", "2" ) );
+		Stick( point, dir, spawnArgs.GetFloat( "stuck_time", "0" ) );
 	} else if ( ent && ent->IsType( idActor::Type ) ) {
 		Pin( static_cast<idActor *>( ent ), point, dir );
 	}

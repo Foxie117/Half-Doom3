@@ -1242,6 +1242,19 @@ void idPhysics_RigidBody::SetAngularVelocity( const idVec3 &newAngularVelocity, 
 
 /*
 ================
+idPhysics_RigidBody::HL2SetWorldAngularVelocity
+
+D3HL2: the momentum that GetAngularVelocity turns back into this velocity: the inertia tensor in world space
+================
+*/
+void idPhysics_RigidBody::HL2SetWorldAngularVelocity( const idVec3 &newAngularVelocity ) {
+	const idMat3 worldInertiaTensor = current.i.orientation.Transpose() * inertiaTensor * current.i.orientation;
+	current.i.angularMomentum = worldInertiaTensor * newAngularVelocity;
+	Activate();
+}
+
+/*
+================
 idPhysics_RigidBody::GetLinearVelocity
 ================
 */
