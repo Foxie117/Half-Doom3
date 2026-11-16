@@ -50,6 +50,15 @@ bool idPlayer::HL2HasSuit( void ) const {
 	return HL2SuitActive() && hl2HasSuit;
 }
 
+// The player's body (mirrors, his shadow) holds both Gordons on one head (tools/build_freeman_body.py); the skin shows
+// the one of the suit. Multiplayer keeps Doom's marine skins
+const idDeclSkin *idPlayer::HL2BodySkin( void ) const {
+	if ( gameLocal.isMultiplayer ) {
+		return NULL;
+	}
+	return declManager->FindSkin( hl2HasSuit || !HL2SuitActive() ? "skins/hl2/freeman_hev" : "skins/hl2/freeman_scientist", false );
+}
+
 static const int HL2_SUIT_SONG_MS = 34600;		// the length of music/hl1_song11
 
 // CItemSuit::MyTouch

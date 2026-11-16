@@ -1,4 +1,4 @@
-// D3HL2: Half Doom 3's window icon, from sys/win32/rc/res/doom.ico
+// D3HL2: Half-Doom 3's window icon, from sys/win32/rc/res/doom.ico
 
 static const struct {
   unsigned int 	 width;

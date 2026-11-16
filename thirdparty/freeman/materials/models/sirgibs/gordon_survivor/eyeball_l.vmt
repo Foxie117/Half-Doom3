@@ -1,0 +1,5 @@
+"Eyes"
+{
+	"$basetexture" "models/humans/male/eyeball_l"
+	"$iris" "models/sirgibs/gordon_survivor/grn_pupil_l"
+}

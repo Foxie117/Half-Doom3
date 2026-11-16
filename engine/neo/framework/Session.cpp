@@ -2297,7 +2297,7 @@ bool idSessionLocal::QuickLoad()
 bool Con_HL2Behind( void );
 void Con_HL2DrawUnderDialogs( void );
 
-// D3HL2: the save was written by this Half Doom 3 (its header's game name), checked without a message box
+// D3HL2: the save was written by this Half-Doom 3 (its header's game name), checked without a message box
 static bool D3HL2SaveIsOurs( const idStr &saveName ) {
 	idStr file = saveName;
 	sessLocal.ScrubSaveGameFileName( file );
@@ -3048,7 +3048,7 @@ void idSessionLocal::RunGameTic() {
 			MoveToNewMap( args.Argv(1) );
 		} else if ( !idStr::Icmp( args.Argv(0), "hl2Reload" ) ) {
 			// D3HL2: HL2 reloads the latest save when the dead player presses a button; without one, the map.
-			// The newest save this version can load: one from an older Half Doom 3 is passed over (it stopped
+			// The newest save this version can load: one from an older Half-Doom 3 is passed over (it stopped
 			// here before on its "can't be loaded" box, user 2026-11-14), none left: the map from its start
 			idStrList saves;
 			idList<fileTIME_T> times;

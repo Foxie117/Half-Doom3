@@ -1,0 +1,7 @@
+"Teeth"
+{
+	"$basetexture" "models/sirgibs/gordon_survivor/mouth"
+	"$model" 1
+	"$clientshader" "MouthShader"
+	"$halflambert" 1
+}

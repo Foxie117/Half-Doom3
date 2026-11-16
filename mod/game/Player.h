@@ -436,6 +436,7 @@ public:
 	// D3HL2: HEV suit (D3HL2_Suit.cpp)
 	bool					HL2SuitActive( void ) const;
 	bool					HL2HasSuit( void ) const;
+	const idDeclSkin *		HL2BodySkin( void ) const;	// D3HL2: Gordon in the HEV or the scientist's clothes
 	void					HL2GiveSuit( void );
 	void					HL2SuitInit( void );
 	void					HL2MegaInit( bool give );

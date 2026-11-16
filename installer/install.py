@@ -1,4 +1,4 @@
-"""Half Doom 3 installer: builds the mod from the player's own Doom 3 and Half-Life 2.
+"""Half-Doom 3 installer: builds the mod from the player's own Doom 3 and Half-Life 2.
 
 Window:   HalfDoom3-Setup.exe
 Update:   HalfDoom3-Setup.exe --update <install dir>     (the launcher runs this; the paths come from install.ini)
@@ -40,14 +40,14 @@ DIM = '#a6a6a6'
 ORANGE = '#ff6b26'
 ORANGE_HOT = '#ff8a50'
 RED = '#a90018'
-BUILD_STEPS = 11        # the "== name" lines of build_all and copy_base
+BUILD_STEPS = 12        # the "== name" lines of build_all and copy_base
 
 
 def check_doom(path):
     if os.path.exists(os.path.join(path, 'base', 'pak000.pk4')) and os.path.exists(os.path.join(path, 'base', 'pak008.pk4')):
         return None
     if os.path.isdir(os.path.join(path, 'base', 'wads')):
-        return 'This is DOOM 3: BFG Edition. Half Doom 3 needs the original Doom 3 (2004).'
+        return 'This is DOOM 3: BFG Edition. Half-Doom 3 needs the original Doom 3 (2004).'
     return 'Doom 3 not found here: need base\\pak000.pk4 to base\\pak008.pk4 (original Doom 3, patch 1.3.1).'
 
 
@@ -102,7 +102,7 @@ def start_exe(out):
 def desktop_shortcut(out):
     exe = start_exe(out).replace("'", "''")
     folder = out.replace("'", "''")
-    script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop') + '\\Half Doom 3.lnk');"
+    script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop') + '\\Half-Doom 3.lnk');"
               "$s.TargetPath = '%s'; $s.WorkingDirectory = '%s'; $s.Save()" % (exe, folder))
     subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], stdin=subprocess.DEVNULL,
                    capture_output=True, creationflags=NO_WINDOW)
@@ -115,6 +115,7 @@ def install(doom, hl2, out, log=print):
     work = tempfile.mkdtemp(prefix='d3inhl2_')
     os.environ['D3HL2_WORK'] = work
     os.environ['D3HL2_DATA'] = os.path.join(HERE, 'data')
+    os.environ['D3HL2_THIRDPARTY'] = os.path.join(HERE, 'thirdparty')
     os.environ['D3HL2_FFMPEG'] = os.path.join(PAYLOAD, 'ffmpeg.exe') if FROZEN else os.environ.get('D3HL2_FFMPEG', 'ffmpeg')
     os.makedirs(out, exist_ok=True)
     try:
@@ -136,7 +137,7 @@ def gui(update=None):
     from tkinter import filedialog, font, messagebox, ttk
 
     root = tk.Tk()
-    root.title('Half Doom 3 Update' if update else 'Half Doom 3 Setup')
+    root.title('Half-Doom 3 Update' if update else 'Half-Doom 3 Setup')
     root.geometry('640x520')
     root.resizable(False, False)
     root.configure(bg=BG)
@@ -169,7 +170,7 @@ def gui(update=None):
     old_doom, old_hl2 = read_install(update) if update else ('', '')
     rows = (('doom', 'Doom 3', 'Original 2004 game, patch 1.3.1. Not BFG Edition.', STEAM_DOOM),
             ('hl2', 'Half-Life 2', 'Steam beta branch steam_legacy.', STEAM_HL2),
-            ('out', 'Install to', 'Needs about 1.8 GB.', os.path.join(os.path.expanduser('~'), 'Games', 'Half Doom 3')))
+            ('out', 'Install to', 'Needs about 1.8 GB.', os.path.join(os.path.expanduser('~'), 'Games', 'Half-Doom 3')))
     if update:
         rows = ((rows[0][0], rows[0][1], rows[0][2], old_doom or STEAM_DOOM),
                 (rows[1][0], rows[1][1], rows[1][2], old_hl2 or STEAM_HL2),
@@ -236,12 +237,12 @@ def gui(update=None):
         err = check_doom(doom) or check_hl2(hl2)
         from launcher import game_running
         if not err and game_running(os.path.join(out, GAME_EXE)):
-            err = 'Half Doom 3 is running from this folder. Close the game first.'
+            err = 'Half-Doom 3 is running from this folder. Close the game first.'
         if err:
-            messagebox.showerror('Half Doom 3', err)
+            messagebox.showerror('Half-Doom 3', err)
             return
         if not hl2_legacy(hl2) and not messagebox.askyesno(
-                'Half Doom 3', 'This Half-Life 2 is not the Steam Legacy version.\nIn Steam choose the beta branch steam_legacy.\n\nContinue anyway?'):
+                'Half-Doom 3', 'This Half-Life 2 is not the Steam Legacy version.\nIn Steam choose the beta branch steam_legacy.\n\nContinue anyway?'):
             return
         button.configure(state='disabled', text='Updating...' if update else 'Installing...')
         Out.steps = 0
@@ -254,7 +255,7 @@ def gui(update=None):
         def failed(text):
             status.configure(text='Installation failed.')
             button.configure(state='normal', text='Update' if update else 'Install')
-            messagebox.showerror('Half Doom 3', text)
+            messagebox.showerror('Half-Doom 3', text)
 
         def work():
             sys.stdout = Out()

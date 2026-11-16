@@ -34,6 +34,12 @@ PROPS = {
     'crossbow_bolt': 'models/crossbow_bolt', 'w_grenade': 'models/weapons/w_grenade',
     'combineball': 'models/effects/combineball',
     'gman': 'models/gman_high',      # the intro (docs/INTRO.md)
+    # the world models in Gordon's hand in the cutscenes (build_freeman_body.py)
+    'w_pistol': 'models/weapons/w_pistol', 'w_shotgun': 'models/weapons/w_shotgun', 'w_smg1': 'models/weapons/w_smg1',
+    # and in his hand in mirrors (the player's world weapons, build_freeman_body.py world_models)
+    'w_crowbar': 'models/weapons/w_crowbar', 'w_357': 'models/weapons/w_357', 'w_irifle': 'models/weapons/w_irifle',
+    'w_crossbow': 'models/weapons/w_crossbow', 'w_rocket_launcher': 'models/weapons/w_rocket_launcher',
+    'w_physics': 'models/weapons/w_physics',
 }
 
 

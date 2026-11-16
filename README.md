@@ -1,14 +1,15 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="installer/art/logo-dark.svg">
-    <img src="installer/art/logo.svg" alt="Half Doom 3" width="640">
+    <img src="installer/art/logo.svg" alt="Half-Doom 3" width="640">
   </picture>
 </p>
 
 Doom 3 played with Half-Life 2's weapons, HUD, suit, menus and game feel. An unofficial fan project.
 
 No file of either game is in this repository or in the installer. The installer reads your own copies of both
-games and builds the mod on your computer.
+games and builds the mod on your computer. The one exception is Gordon Freeman's body, a community model shipped in
+`thirdparty/freeman` with its authors' credits (see below).
 
 > **This is giga vibe-code.** Nearly everything here was written by an AI (Claude) under the direction of one person.
 > There is no guarantee of quality, no support, and it may never be developed further. Expect bugs. Back up your saves.
@@ -49,6 +50,8 @@ Windows SmartScreen may warn about the installer because it is not signed.
 - HEV suit: aux power, sprint, flashlight, voice; HL2-style death and quick reload
 - HL2's movement, with a setting to switch back to Doom's
 - HL2's HEV arms as a model on Doom's fists, PDA and Soul Cube animations; Doom's arms and fists until the suit, crowbar with it
+- Gordon Freeman instead of Doom's marine in the cutscenes and in mirrors: in a lab coat on Mars City before the
+  suit, in the HEV after it, holding HL2's weapons
 - PDA redrawn in the look of the old Steam client
 - Fullscreen, windowed and borderless window display modes
 - Credits in the main menu
@@ -77,6 +80,7 @@ The result is `dist\HalfDoom3-Setup.exe`.
 | `tools/` | Python converters that build the mod from your game files |
 | `data/` | Scripts and definitions written for the mod |
 | `installer/` | Setup program |
+| `thirdparty/` | Others' work the mod is built with, each with its `CREDITS.txt` (Gordon's model) |
 
 ## Licence and credits
 
@@ -85,6 +89,12 @@ The code is under the **GNU GPL v3 with id Software's additional terms**: see [L
 
 Doom 3 is a trademark of id Software / ZeniMax. Half-Life 2 is a trademark of Valve. This project is not affiliated with or
 endorsed by id Software, ZeniMax, Bethesda or Valve. You must own both games.
+
+Gordon Freeman's model: [Enhanced Survivor Gordon Freeman](https://steamcommunity.com/sharedfiles/filedetails/?id=155216268)
+by Sirgibsalot, with the addon's own credits: Valve and Taito (base model and textures), Gordon Freakman (rebuilt
+head and glasses), Marphy Black (original release), Romka (HEV suit), Dark Interval Mod (HEV MK5 helmet), Crowbar
+Collective (Black Mesa HEV and scientist bodies). These files are not under this project's licence; they belong to
+their authors (`thirdparty/freeman/CREDITS.txt`).
 
 Thanks to the [dhewm3](https://github.com/dhewm/dhewm3) developers. The installer includes [FFmpeg](https://ffmpeg.org)
 (GPL), SDL2, OpenAL Soft and libcurl.

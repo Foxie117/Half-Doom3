@@ -1,0 +1,24 @@
+// D3HL2: Gordon Freeman for the cutscenes and mirrors, tools/build_freeman.py from Sirgibsalot's
+// "Enhanced Survivor Gordon Freeman" (https://steamcommunity.com/sharedfiles/filedetails/?id=155216268, credits in README)
+
+model hl2_freeman_hev {
+	mesh						models/md5/hl2/freeman/freeman_hev.md5mesh
+	anim idle					models/md5/hl2/freeman/bind.md5anim
+}
+
+model hl2_freeman_scientist {
+	mesh						models/md5/hl2/freeman/freeman_scientist.md5mesh
+	anim idle					models/md5/hl2/freeman/bind.md5anim
+}
+
+entityDef hl2_freeman_hev {
+	"spawnclass"				"idAnimated"
+	"model"						"hl2_freeman_hev"
+	"anim"						"idle"
+	"num_anims"					"0"
+}
+
+entityDef hl2_freeman_scientist {
+	"inherit"					"hl2_freeman_hev"
+	"model"						"hl2_freeman_scientist"
+}

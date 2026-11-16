@@ -1020,7 +1020,11 @@ def build_mega_physcannon(mod):
     weapon = weapon.replace('entityDef weapon_chainsaw {', 'entityDef weapon_hl2_superphyscannon {', 1)
     weapon = re.sub(r'^\s*"hl2_glow\d+"[^\n]*\n', '', weapon, flags=re.M)
     keys = {'model_view': 'viewmodel_hl2_superphyscannon', 'hl2_mega': '1', 'hl2_beam_material': 'hl2/megabeam',
-            'hl2_blast_material': 'hl2/megablast', 'snd_hold': 'hl2_megaphyscannon_hold_loop'}
+            'hl2_blast_material': 'hl2/megablast', 'snd_hold': 'hl2_megaphyscannon_hold_loop',
+            # Weapon_MegaPhysCannon.*: the plain gun's waves at their own pitch and louder (sound/hl2_megaphyscannon.sndshd,
+            # port_sounds.py --pitch: launch 130-140, dry fire and pickup 70-80, drop 50-60)
+            'snd_launch': 'hl2_weapon_megaphyscannon_launch', 'snd_dryfire': 'hl2_weapon_megaphyscannon_dryfire',
+            'snd_pickup': 'hl2_weapon_megaphyscannon_pickup', 'snd_drop': 'hl2_weapon_megaphyscannon_drop'}
     keys.update({'hl2_glow%d' % (i + 1): g for i, g in enumerate(MEGA_GLOWS)})
     for k, v in keys.items():
         line = '\t"%s"\t\t\t\t"%s"' % (k, v)

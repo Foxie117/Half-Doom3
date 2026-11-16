@@ -8,8 +8,8 @@ from the VPKs, converts them with ffmpeg to mono 16-bit PCM (Doom 3 plays 11025/
 <mod>/sound/hl2/..., and writes a shader named hl2_<name lowercased, '.' -> '_'> into
 <mod>/sound/<sndshd name>.sndshd. Several waves become one shader Doom picks from at random.
 Volume: HL2's linear volume (the mean of a "low,high" range, VOL_NORM = 1) as dB. Distances: Doom's player
-weapon sounds' 10 / 30, explosions 20 / 100 (SNDLVL_GUNFIRE and up). Pitch ranges are not ported
-(Doom 3 shaders have no random pitch).
+weapon sounds' 10 / 30, explosions 20 / 100 (SNDLVL_GUNFIRE and up). Pitch: with --pitch among the names, baked into
+copies of the waves (the middle of a range; Doom 3 shaders have no pitch), named <wave>_p<percent>.wav.
 """
 import glob
 import math
@@ -87,33 +87,56 @@ def volume_db(entry):
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
-def convert(src, dst):
+def convert(src, dst, pitch=1.0):
+    """pitch: Source's pitch as a factor (1.35 for "135"): the sound played that much faster, so higher and shorter"""
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     ffmpeg = os.environ.get('D3HL2_FFMPEG', 'ffmpeg')
     # ffmpeg -i prints the stream's rate on stderr
     info = subprocess.run([ffmpeg, '-hide_banner', '-i', src], stdin=subprocess.DEVNULL, capture_output=True,
                           creationflags=NO_WINDOW).stderr.decode('latin1')
     found = re.search(r'(\d+) Hz', info)
-    rate = int(found.group(1)) if found and int(found.group(1)) in (11025, 22050, 44100) else 44100
-    subprocess.run([ffmpeg, '-y', '-v', 'error', '-i', src, '-ac', '1', '-ar', str(rate), '-c:a', 'pcm_s16le', dst],
+    src_rate = int(found.group(1)) if found else 44100
+    rate = src_rate if src_rate in (11025, 22050, 44100) else 44100
+    pitched = ['-af', 'asetrate=%d,aresample=%d' % (round(src_rate * pitch), rate)] if abs(pitch - 1.0) > 1e-3 else []
+    subprocess.run([ffmpeg, '-y', '-v', 'error', '-i', src] + pitched + ['-ac', '1', '-ar', str(rate), '-c:a', 'pcm_s16le', dst],
                    stdin=subprocess.DEVNULL, capture_output=True, creationflags=NO_WINDOW, check=True)
 
 
+# a pitched copy is named <wave>_p<percent>.wav: build_all.sounds() remakes it from the plain wave
+PITCH_SUFFIX = re.compile(r'^(.*)_p(\d+)$')
+
+
+def pitch_of(entry):
+    """Source's "pitch" ("130,140" or "70"), as a factor: the middle of a range (Doom 3 shaders have no random pitch)"""
+    v = dict((k.lower(), val) for k, val in entry if isinstance(val, str)).get('pitch', '100')
+    if 'PITCH_NORM' in v.upper():
+        return 1.0
+    parts = [float(p) for p in v.split(',') if p.strip()]
+    return sum(parts) / len(parts) / 100.0
+
+
 def main(game_dir, mod, shd_name, *names):
+    """--pitch among the names: the entries' pitch is baked into copies of their waves (<wave>_p<percent>.wav)"""
+    with_pitch = '--pitch' in names
+    names = [n for n in names if n != '--pitch']
     vpks = port_viewmodels.Vpks(game_dir)
     entries = load_entries(game_dir)
     out = ['// Half-Life 2 sounds from scripts/*sounds*.txt, built by tools/port_sounds.py\n']
     for name in names:
         entry = entries.get(name.lower())
         assert entry is not None, name
+        pitch = pitch_of(entry) if with_pitch else 1.0
+        if abs(pitch - 1.0) < 0.02:
+            pitch = 1.0
         waves = []
         for w in waves_of(entry):
             src = vpks.get('sound/' + w)
             if src is None:
                 print('  missing', w)
                 continue
-            rel = 'sound/hl2/' + os.path.splitext(w)[0].lower() + '.wav'
-            convert(src, os.path.join(mod, rel))
+            base = os.path.splitext(w)[0].lower()
+            rel = 'sound/hl2/' + base + ('' if pitch == 1.0 else '_p%d' % round(pitch * 100)) + '.wav'
+            convert(src, os.path.join(mod, rel), pitch)
             waves.append(rel)
         if not waves:
             print('  skipped', name, '(no wave in the VPKs)')

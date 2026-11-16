@@ -19,6 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build_crosshair  # noqa: E402
 import build_damage  # noqa: E402
+import build_freeman  # noqa: E402
+import build_freeman_body  # noqa: E402
 import build_hev  # noqa: E402
 import build_hl2_arms  # noqa: E402
 import build_pda  # noqa: E402
@@ -35,6 +37,8 @@ import port_sounds  # noqa: E402
 import port_viewmodels  # noqa: E402
 
 DATA = os.environ.get('D3HL2_DATA') or os.path.join(os.path.dirname(HERE), 'data')
+# files of others' work the mod is built with, each folder with its CREDITS.txt (thirdparty/freeman: Gordon's body)
+THIRDPARTY = os.environ.get('D3HL2_THIRDPARTY') or os.path.join(os.path.dirname(HERE), 'thirdparty')
 
 
 # projectiles fly along their model z (md5_to_ase.py --zforward)
@@ -59,9 +63,15 @@ def sounds(vpks, mod):
     names.discard(FUSE)
     missing = 0
     for n in sorted(names):
-        src = vpks.get('sound/%s.wav' % n) or vpks.get('sound/%s.mp3' % n)
+        # <wave>_p<percent>: a copy at HL2's pitch (port_sounds.py --pitch), made from the plain wave
+        pitched = port_sounds.PITCH_SUFFIX.match(n)
+        orig, pitch = (pitched.group(1), int(pitched.group(2)) / 100.0) if pitched else (n, 1.0)
+        src = vpks.get('sound/%s.wav' % orig) or vpks.get('sound/%s.mp3' % orig)
+        if not src and pitched:
+            orig, pitch = n, 1.0		# a wave whose own name ends so
+            src = vpks.get('sound/%s.wav' % n) or vpks.get('sound/%s.mp3' % n)
         if src:
-            port_sounds.convert(src, os.path.join(mod, 'sound', 'hl2', n + '.wav'))
+            port_sounds.convert(src, os.path.join(mod, 'sound', 'hl2', n + '.wav'), pitch)
         else:
             missing += 1
             print('  not in the VPKs:', n)
@@ -110,7 +120,9 @@ def intro(vpks, game, mod):
     vpks.get('scenes/scenes.image')
     hl2_scene.main(port_viewmodels.WORK, mod)
     os.makedirs(os.path.join(mod, 'expressions'), exist_ok=True)
-    shutil.copy2(os.path.join(game, 'expressions', 'phonemes.txt'), os.path.join(mod, 'expressions', 'phonemes.txt'))
+    # in the VPK (hl2_pak), not loose in the game folder: a Steam install has no expressions/phonemes.txt on disk
+    phonemes = vpks.get('expressions/phonemes.txt') or os.path.join(game, 'expressions', 'phonemes.txt')
+    shutil.copy2(phonemes, os.path.join(mod, 'expressions', 'phonemes.txt'))
     build_intro.main(game, mod)
 
 
@@ -154,6 +166,9 @@ def main(doom, hl2, mod):
     build_menu.main(base, game, mod)
     step('intro')
     intro(vpks, game, mod)
+    step('freeman')
+    build_freeman.main(os.path.join(THIRDPARTY, 'freeman'), game, mod)
+    build_freeman_body.main(base, mod)
     print('done', mod)
 
 

@@ -1,0 +1,32 @@
+// Half-Life 2 sounds from scripts/*sounds*.txt, built by tools/port_sounds.py
+
+hl2_weapon_megaphyscannon_launch {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/weapons/physcannon/superphys_launch1_p135.wav
+	sound/hl2/weapons/physcannon/superphys_launch2_p135.wav
+	sound/hl2/weapons/physcannon/superphys_launch3_p135.wav
+	sound/hl2/weapons/physcannon/superphys_launch4_p135.wav
+}
+
+hl2_weapon_megaphyscannon_dryfire {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/weapons/physcannon/physcannon_dryfire_p75.wav
+}
+
+hl2_weapon_megaphyscannon_pickup {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/weapons/physcannon/physcannon_pickup_p75.wav
+}
+
+hl2_weapon_megaphyscannon_drop {
+	minDistance	10
+	maxDistance	30
+	volume		0.0
+	sound/hl2/weapons/physcannon/physcannon_drop_p55.wav
+}

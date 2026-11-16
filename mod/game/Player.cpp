@@ -3416,6 +3416,10 @@ void idPlayer::UpdatePowerUps( void ) {
 	}
 
 	if ( health > 0 ) {
+		const idDeclSkin *hl2Skin = HL2BodySkin();	// D3HL2: Gordon by the suit
+		if ( hl2Skin ) {
+			skin = hl2Skin;
+		}
 		if ( powerUpSkin ) {
 			renderEntity.customSkin = powerUpSkin;
 		} else {

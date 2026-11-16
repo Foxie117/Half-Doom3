@@ -1,0 +1,12 @@
+"VertexLitGeneric"
+{
+	"$baseTexture" "models/sirgibs/gordon_survivor/glasses_gordon"
+	"$bumpmap" "models/sirgibs/gordon_survivor/glasses_gordon_normal"	
+	"$halflambert" 1
+		
+// -- From here down is new stuff which will only be applied if $phong is set to 1 --
+	"$phong" "1"
+	"$phongexponent" "15"
+	"$phongboost"	"3"
+	"$phongfresnelranges"	"[0.25 0.5 1]"		
+}

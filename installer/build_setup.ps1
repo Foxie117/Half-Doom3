@@ -32,7 +32,7 @@ Copy-Item $ffmpeg "$payload\ffmpeg.exe"
 
 Push-Location $PSScriptRoot
 & $Python -m PyInstaller --noconfirm --onefile --windowed --name HalfDoom3-Setup --icon "$PSScriptRoot\art\icon.ico" --distpath "$root\dist" --workpath "$Build\pyi" --specpath "$Build\pyi" `
-    --add-data "$payload;payload" --add-data "$PSScriptRoot\art;art" --add-data "$root\data;data" --add-data "$root\tools;tools" --paths "$root\tools" `
+    --add-data "$payload;payload" --add-data "$PSScriptRoot\art;art" --add-data "$root\data;data" --add-data "$root\thirdparty;thirdparty" --add-data "$root\tools;tools" --paths "$root\tools" `
     --hidden-import numpy --hidden-import PIL.ImageFont --hidden-import PIL.ImageFilter --hidden-import PIL.ImageDraw `
     install.py
 Pop-Location

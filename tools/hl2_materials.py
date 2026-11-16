@@ -34,6 +34,7 @@ EYE_SPECULAR = 70       # eyes: wet, a highlight from the lights (HL2's glint); 
 IRIS_GLOW = 0.08        # eyes: the iris added on its own, lit or not, a trace of HL2's green in the dark
 EYE_DIFFUSE = 0.72      # eyes: the sclera and iris darker than their texture: Doom lights them fully (no lid's
                         # shadow, no half-Lambert falloff), so they glared white under the intro's spots
+EYE_AMBIENT = 0.0       # eyes: an ambient stage as the skin's (0: none, G-Man)
 
 
 def parse_vmt(path):
@@ -103,10 +104,14 @@ def convert(hl2_root, mod_dir, prefix, vmt_rel, tmp_dir):
         Image.fromarray(np.clip(eye, 0, 255).astype(np.uint8)).save(os.path.join(out_dir, name + '_d.tga'))
         Image.fromarray(np.clip(iris[..., :3] * a, 0, 255).astype(np.uint8)).save(os.path.join(out_dir, name + '_glow.tga'))
         Image.fromarray(np.full(iris.shape[:2], EYE_SPECULAR, np.uint8)).save(os.path.join(out_dir, name + '_s.tga'))
-        # no ambient stage as the skin's: the eyes stay dark where no light reaches
-        return ('%s/%s\n{\n\tnoshadows\n\tclamp\n\tdiffusemap\t%s/%s_d.tga\n\tspecularmap\t%s/%s_s.tga\n'
+        # no ambient stage as the skin's (G-Man): the eyes stay dark where no light reaches. EYE_AMBIENT: a model whose
+        # skin gets more of it (build_freeman's FREEMAN_AMBIENT) gives its eyes the same, or they were black slits in a
+        # lit face (user 2026-11-16: "Gordon has no pupils")
+        ambient = '' if not EYE_AMBIENT else '\t{\n\t\tblend\tadd\n\t\tmap\t%s/%s_d.tga\n\t\trgb\t%g\n\t}\n' % (
+            prefix, name, EYE_AMBIENT)
+        return ('%s/%s\n{\n\tnoshadows\n\tclamp\n\tdiffusemap\t%s/%s_d.tga\n\tspecularmap\t%s/%s_s.tga\n%s'
                 '\t{\n\t\tblend\tadd\n\t\tmap\t%s/%s_glow.tga\n\t\trgb\t%g\n\t}\n}\n') % (
-            prefix, name, prefix, name, prefix, name, prefix, name, IRIS_GLOW)
+            prefix, name, prefix, name, prefix, name, ambient, prefix, name, IRIS_GLOW)
 
     if shader_of(os.path.join(hl2_root, vmt_rel)) == 'teeth':
         # HL2's Teeth shader (teeth, tongue: MouthShader) lights them by how far forward they are in the mouth: dim,
@@ -152,14 +157,36 @@ def convert(hl2_root, mod_dir, prefix, vmt_rel, tmp_dir):
     ambient = AMBIENT if prefix.startswith('models/weapons/') else '%g' % WORLD_AMBIENT
     stages.append('\t{\n\t\tblend\tadd\n\t\tmap\t%s/%s_d.tga\n\t\trgb\t%s\n\t}' % (prefix, name, ambient))
 
-    # v_shotgun sets $selfillum with an all-zero alpha: skip an empty pass
-    if vmt.get('$selfillum') == '1' and base[..., 3].max() > 8:
-        a = base[..., 3:4].astype(np.float32) / 255.0
+    # v_shotgun sets $selfillum with an all-zero alpha: skip an empty pass. $selfillummask: the glow's own mask
+    # (its red), in place of the base's alpha
+    illum = base[..., 3]
+    if '$selfillummask' in vmt:
+        illum = vtf_to_image(hl2_root, vmt['$selfillummask'], tmp_dir)[..., 0]
+        if illum.shape != base.shape[:2]:
+            illum = np.asarray(Image.fromarray(illum).resize(base.shape[1::-1], Image.LANCZOS))
+    if vmt.get('$selfillum') == '1' and illum.max() > 8:
+        a = illum[..., None].astype(np.float32) / 255.0
         glow = (base[..., :3].astype(np.float32) * a).astype(np.uint8)
         Image.fromarray(glow).save(os.path.join(out_dir, name + '_glow.tga'))
         stages.append('\t{\n\t\tblend\tadd\n\t\tmap\t%s/%s_glow.tga\n\t}' % (prefix, name))
 
     return '%s/%s\n{\n\tnoshadows\n%s\n}\n' % (prefix, name, '\n'.join(stages))
+
+
+def cast_shadows(mtr_path, keep=('eyeball', 'mouth', 'glass', 'crosshair')):
+    """a characters' or world models' .mtr: their materials cast shadows on the world but take none of their own
+    (noSelfShadow, as Doom's marine's shadow mesh, textures/common/shadow2): every material gets noshadows here,
+    and a character without a shadow stood unlit-looking in Doom's lit rooms (user 2026-11-16). Translucent ones and
+    those named with keep (eyes, mouth, lenses, the SMG's sight) keep noshadows"""
+    text = open(mtr_path, encoding='latin1').read()
+
+    def one(m):
+        if 'translucent' in m.group(0) or any(k in m.group(1).lower() for k in keep):
+            return m.group(0)
+        return m.group(0).replace('\tnoshadows\n', '\tnoSelfShadow\n', 1)
+    text = re.sub(r'^(\S+)\n\{.*?\n\}', one, text, flags=re.S | re.M)
+    with open(mtr_path, 'w', encoding='latin1', newline='\n') as f:
+        f.write(text)
 
 
 def main(hl2_root, mod_dir, prefix, mtr_name, *vmts):

@@ -359,7 +359,7 @@ DIALOGS = ('newgame', 'load', 'save', 'options', 'quit', 'advanced', 'overwrite'
 # Credits (user 2026-11-13; HL2's menu has none, its credits roll at the end): who did what, then thanks and the legal
 # lines. Full notices stay in the README. Rows: (name, role) or (section heading, None) or ('', None) for a gap
 CREDITS = [
-    ('HALF DOOM 3', None),
+    ('HALF-DOOM 3', None),
     ('Foxie117', 'Lead development, token burner'),
     ('Rikeros', 'Idea, testing'),
     ('AkaiHan', 'Testing'),
@@ -367,6 +367,16 @@ CREDITS = [
     ('MADE WITH', None),
     ('dhewm3', 'Daniel Gibson and contributors (GPL)'),
     ('Claude Code', 'Anthropic: code written with it'),
+    ('', None),
+    # Gordon's body (tools/build_freeman.py): the addon's own credits, as thirdparty/freeman/CREDITS.txt
+    ('GORDON FREEMAN MODEL', None),
+    ('Sirgibsalot', 'Enhanced Survivor Gordon Freeman'),
+    ('Gordon Freakman', 'Rebuilt head and glasses'),
+    ('Marphy Black', 'Original release'),
+    ('Romka', 'HEV suit'),
+    ('Valve, Taito', 'Base model and textures'),
+    ('Dark Interval', 'HEV MK5 helmet'),
+    ('Crowbar Collective', 'Black Mesa HEV, scientist'),
     ('', None),
     ('LEGAL', None),
     ('DOOM 3 (c) id Software LLC, a ZeniMax Media company.', ''),
@@ -393,7 +403,7 @@ def main_menu():
              ('Options', 'OPTIONS', open_dialog('options', 'set "gui::opt_tab" "0" ;', 'set "gui::opt_dirty" "0" ;',
                                                 'set "gui::opt_skill" "gui::skill" ;',
                                                 'set "cmd" "cvarGroup read hl2opt" ;'), 'all'),
-             ('Credits', 'CREDITS', open_dialog('credits'), 'all'),
+             ('Credits', 'CREDITS', open_dialog('credits', 'set "gui::cr_scroll" "0" ;'), 'all'),
              ('Quit', 'QUIT', open_dialog('quit'), 'all')]
     n_in = len(items)
     n_main = sum(1 for i in items if i[3] == 'all')
@@ -536,19 +546,43 @@ def overwrite_dialog():
 def credits_dialog():
     """a Frame with the credits in a sunken box: names bold at the left, their part at the right; a section heading
     bold white across; legal lines (role '') in the dull grey across"""
+    # the list scrolls (user 2026-11-16) as the key list does: a row at a time, arrows, the slider, the wheel
     w, h, row = 480, 380, 19
+    box_w, box_h = w - 28, h - 80
+    shown = (box_h - 12) // row
+    global CR_MAX_SCROLL
+    CR_MAX_SCROLL = max(0, len(CREDITS) - shown)
     rows = []
-    y = 8
     for k, (name, role) in enumerate(CREDITS):
         if role is None and name:
-            rows.append(text('CRHead%d' % k, 10, y, 440, 16, name, px=15, bold=True, color=WHITE))
+            cells = [text('CRHead%d' % k, 0, 0, 410, 16, name, px=15, bold=True, color=WHITE)]
         elif role == '':
-            rows.append(text('CRLegal%d' % k, 10, y, 440, 16, name, px=15, color=DULL))
+            cells = [text('CRLegal%d' % k, 0, 0, 410, 16, name, px=15, color=DULL)]
         elif role:
-            rows.append(text('CRName%d' % k, 18, y, 120, 16, name, px=16, bold=True))
-            rows.append(text('CRRole%d' % k, 140, y, 300, 16, role, px=16))
-        y += row
-    kids = [sunken_box('CRBox', 14, 32, w - 28, h - 80, kids=rows),
+            cells = [text('CRName%d' % k, 8, 0, 150, 16, name, px=16, bold=True),
+                     text('CRRole%d' % k, 162, 0, 250, 16, role, px=16)]
+        else:
+            continue
+        vis = '(%d >= "gui::cr_scroll" && %d < "gui::cr_scroll" + %d)' % (k, k, shown)
+        rows.append(W('CRRow%d' % k, 'rect\t\t%s, %s - "gui::cr_scroll" * %s, %s, %s' % (
+                          u(10), u(8 + k * row), u(row), u(412), u(row)), 'visible\t' + vis, 'noevents\t1', kids=cells))
+    if CR_MAX_SCROLL:
+        down = ['if ("gui::cr_scroll" == %d) { set "gui::cr_scroll" "%d" ; }' % (s, s + 1)
+                for s in reversed(range(CR_MAX_SCROLL))]
+        up = ['if ("gui::cr_scroll" == %d) { set "gui::cr_scroll" "%d" ; }' % (s, s - 1)
+              for s in range(1, CR_MAX_SCROLL + 1)]
+        bar_x, bar_top, bar_bottom = box_w - 19, 2, box_h - 2
+        track_h = bar_bottom - bar_top - 36
+        thumb_h = max(16, round(track_h * shown / len(CREDITS)))
+        rows += [W('CRTrack', rect(bar_x, bar_top + 18, 17, track_h), 'backcolor\t0, 0, 0, 0.35', 'noevents\t1'),
+                 W('CRThumb', 'rect\t\t%s, %s + "gui::cr_scroll" * %s, %s, %s' % (
+                     u(bar_x), u(bar_top + 18), u((track_h - thumb_h) / CR_MAX_SCROLL), u(17), u(thumb_h)),
+                   'backcolor\t1, 1, 1, 0.25', 'noevents\t1', kids=[bevel('CRThumbBev', 17, thumb_h)]),
+                 W('CRUp', rect(bar_x, bar_top, 17, 18), ev('onAction', click(), *up),
+                   kids=[icon('CRUpArrow', 3, 4, 11, 11, 'up'), bevel('CRUpBev', 17, 18)]),
+                 W('CRDown', rect(bar_x, bar_bottom - 18, 17, 18), ev('onAction', click(), *down),
+                   kids=[icon('CRDownArrow', 3, 4, 11, 11, 'down'), bevel('CRDownBev', 17, 18)])]
+    kids = [sunken_box('CRBox', 14, 32, box_w, box_h, kids=rows),
             button('CRClose', w - 86, h - 38, 72, 24, 'Close', close_dialogs())]
     return frame('DlgCredits', w, h, 'Credits', '"gui::dlg_credits"', kids, close_dialogs())
 
@@ -824,14 +858,19 @@ def backgrounds():
 
 
 KB_MAX_SCROLL = 0
+CR_MAX_SCROLL = 0
 
 
 def wheel_scroll(step):
-    on = '"gui::dlg_options" == 1 && "gui::opt_tab" == 1'
-    order = reversed(range(KB_MAX_SCROLL)) if step > 0 else range(1, KB_MAX_SCROLL + 1)
-    # Doom's "if" runs every matching branch in order: walked away from the target so each pass is one row
-    one = ['if (%s && "gui::kb_scroll" == %d) { set "gui::kb_scroll" "%d" ; }' % (on, i, i + step) for i in order]
-    return one * 3
+    """3 rows a notch: the key list on the Keyboard tab, the credits in their dialog"""
+    out = []
+    for on, var, top in (('"gui::dlg_options" == 1 && "gui::opt_tab" == 1', 'kb_scroll', KB_MAX_SCROLL),
+                         ('"gui::dlg_credits" == 1', 'cr_scroll', CR_MAX_SCROLL)):
+        order = reversed(range(top)) if step > 0 else range(1, top + 1)
+        # Doom's "if" runs every matching branch in order: walked away from the target so each pass is one row
+        one = ['if (%s && "gui::%s" == %d) { set "gui::%s" "%d" ; }' % (on, var, i, var, i + step) for i in order]
+        out += one * 3
+    return out
 
 
 def gui_text():
@@ -862,7 +901,7 @@ def gui_text():
                 ev('onNamedEvent noIntro', 'set "gui::drawGame" "1" ;', 'resetTime "HL2BgRun" "0" ;'),
                 ev('onNamedEvent playIntro', 'set "gui::drawGame" "1" ;', 'resetTime "HL2BgRun" "0" ;'),
                 ev('onNamedEvent saveGameOverwrite', 'set "gui::dlg_overwrite" "1" ;'),
-                # the wheel (engine named events, D3HL2 patch) scrolls the key list 3 rows a notch
+                # the wheel (engine named events, D3HL2 patch) scrolls the key list and the credits 3 rows a notch
                 ev('onNamedEvent MouseWheelDown', *wheel_scroll(1)),
                 ev('onNamedEvent MouseWheelUp', *wheel_scroll(-1)),
                 ev('onNamedEvent saveGameOk', 'set "cmd" "close" ;'),
