@@ -458,6 +458,22 @@ void Cmd_Notarget_f( const idCmdArgs &args ) {
 
 /*
 ==================
+Cmd_HL2UpgradePhysCannon_f
+
+D3HL2: supercharges the gravity gun for good (HL2's Citadel gun)
+==================
+*/
+static void Cmd_HL2UpgradePhysCannon_f( const idCmdArgs &args ) {
+	idPlayer *player = gameLocal.GetLocalPlayer();
+	if ( !player || !gameLocal.CheatsOk() ) {
+		return;
+	}
+	player->HL2UpgradePhysCannon();
+	gameLocal.Printf( "gravity gun supercharged\n" );
+}
+
+/*
+==================
 Cmd_Noclip_f
 
 argv(0) noclip
@@ -2324,6 +2340,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "centerview",			Cmd_CenterView_f,			CMD_FL_GAME,				"centers the view" );
 	cmdSystem->AddCommand( "god",					Cmd_God_f,					CMD_FL_GAME|CMD_FL_CHEAT,	"enables god mode" );
 	cmdSystem->AddCommand( "notarget",				Cmd_Notarget_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"disables the player as a target" );
+	cmdSystem->AddCommand( "upgrade_physcannon",	Cmd_HL2UpgradePhysCannon_f,	CMD_FL_GAME|CMD_FL_CHEAT,	"supercharges the gravity gun" );
 	cmdSystem->AddCommand( "noclip",				Cmd_Noclip_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"disables collision detection for the player" );
 	cmdSystem->AddCommand( "kill",					Cmd_Kill_f,					CMD_FL_GAME,				"kills the player" );
 	cmdSystem->AddCommand( "where",					Cmd_GetViewpos_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"prints the current view position" );

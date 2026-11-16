@@ -166,9 +166,32 @@ def write_mesh(m, path, mat_prefix, joints, locals_for, bind_local=None):
             # for them, Doom's tangent derivation divides by their area, and the NaN normals spread to the vertices
             # around: G-Man's forehead lit in flickering dark triangles (user 2026-11-16)
             keep = []
+            flat = []
             for a, b, c in tris:
                 if np.linalg.norm(np.cross(pos[b] - pos[a], pos[c] - pos[a])) > 1e-6:
                     keep.append((a, b, c))
+                else:
+                    flat.append((a, b, c))
+            # such a triangle stitches a T-junction: its three vertices on one line, the middle one on the long edge of
+            # the triangle next to it. Dropped alone it left that edge open, and the two sides of it interpolated
+            # their lighting from different vertices: a block of light with straight edges on G-Man's forehead under
+            # the intro's near lights (user 2026-11-16). The triangle along the long edge is cut at the middle vertex
+            for a, b, c in flat:
+                pts = (a, b, c)
+                far = max(((p, q) for p in pts for q in pts if p < q), key=lambda e: np.linalg.norm(pos[e[1]] - pos[e[0]]))
+                mid = next(v for v in pts if v not in far)
+                if np.linalg.norm(pos[far[1]] - pos[far[0]]) < 1e-6 or mid in far:
+                    continue
+                for ti, t in enumerate(keep):
+                    for k in range(3):
+                        p, q, r = t[k], t[(k + 1) % 3], t[(k + 2) % 3]
+                        if {p, q} == set(far):
+                            keep[ti] = (p, mid, r)
+                            keep.append((mid, q, r))
+                            break
+                    else:
+                        continue
+                    break
             tris = keep
             f.write('\n\tnumtris %d\n' % len(tris))
             for ti, (a, b, c) in enumerate(tris):

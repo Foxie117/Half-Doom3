@@ -374,7 +374,8 @@ def mega_physcannon(work, mod, tmp):
     with open(os.path.join(mod, 'materials', 'hl2_sprites.mtr'), 'a', newline='\n') as f:
         f.write(mtr)
     # quads by size (width), as the plain gun's glow04_16 / _32, orangecore1_13 / _26, orangeflare1_16
-    for name, width in (('blueflare1', 12), ('blueflare1', 16), ('blueflare1', 24), ('fluttercore', 13), ('fluttercore', 26)):
+    for name, width in (('blueflare1', 9), ('blueflare1', 12), ('blueflare1', 16), ('blueflare1', 24), ('fluttercore', 13),
+                        ('fluttercore', 21), ('fluttercore', 26)):
         with open(os.path.join(sprite_dir, '%s_%d.ase' % (name, width)), 'w', newline='\n') as f:
             f.write(quad_ase([('hl2/' + name, width / 2.0)]))
 

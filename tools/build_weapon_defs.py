@@ -993,15 +993,19 @@ def scale_damage(mod):
             open(p, 'w', encoding='latin1', newline='\n').write(new)
 
 
-# the supercharged gravity gun's glows (DoMegaEffectReady / Holding): blueflare1_noz on the claws at 0.2 / 0.25 x 1.5,
-# brightness 24 / 32, fluttercore in the middle at 0.15 / 0.2, brightness 128 / 255, the end caps (blueflare1_noz) while
-# holding; sizes kept in proportion to the plain gun's quads (its glows are 0.4 / 0.5), alpha = brightness / 128
+# the supercharged gravity gun's glows. DoEffectIdle runs every frame and sets them whatever the state: the claws'
+# blueflare1_noz at 0.15..0.2 x 1.5, brightness 32..48, holding or not; fluttercore in the middle (center sprite) at
+# 0.125..0.15, brightness 32..64, 0.2..0.25 while holding; the blast sprite (fluttercore too) while holding at
+# 0.125..0.15, brightness 125..150; the end caps (blueflare1_noz on the claw tips) while holding at 0.1..0.15,
+# brightness 200..255. Quad sizes in proportion to the claws' blueflare1_12 at 0.175 and the core's fluttercore_13 at
+# 0.1375; alpha = brightness / 128. (The hold set was twice too big and full bright: a blue cloud, user 2026-11-16.)
 MEGA_GLOWS = (['att_fork%s models/hl2/sprites/blueflare1_12.ase 1 1 1 0.19 idle' % f for f in ('1b', '1m', '1t', '2b', '2m', '2t')]
               + ['barrel models/hl2/sprites/fluttercore_13.ase 1 1 1 0.5 idle']
-              + ['att_fork%s models/hl2/sprites/blueflare1_24.ase 1 1 1 0.25 hold' % f for f in ('1b', '1m', '1t', '2b', '2m', '2t')]
-              + ['att_fork1t models/hl2/sprites/blueflare1_16.ase 1 1 1 1 hold',
-                 'att_fork2t models/hl2/sprites/blueflare1_16.ase 1 1 1 1 hold',
-                 'barrel models/hl2/sprites/fluttercore_26.ase 1 1 1 1 hold'])
+              + ['att_fork%s models/hl2/sprites/blueflare1_12.ase 1 1 1 0.31 hold' % f for f in ('1b', '1m', '1t', '2b', '2m', '2t')]
+              + ['att_fork1t models/hl2/sprites/blueflare1_9.ase 1 1 1 1 hold',
+                 'att_fork2t models/hl2/sprites/blueflare1_9.ase 1 1 1 1 hold',
+                 'barrel models/hl2/sprites/fluttercore_21.ase 1 1 1 0.375 hold',
+                 'barrel models/hl2/sprites/fluttercore_13.ase 1 1 1 1 hold'])
 
 
 def build_mega_physcannon(mod):

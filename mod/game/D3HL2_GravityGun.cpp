@@ -10,6 +10,7 @@
 #include "Projectile.h"
 #include "AFEntity.h"
 #include "WorldSpawn.h"
+#include "SmokeParticles.h"
 #include "Game_local.h"
 #include "D3HL2_GravityGun.h"
 #include "D3HL2_CombineBall.h"
@@ -39,6 +40,7 @@ idHL2GravityGun::idHL2GravityGun( void ) {
 	heldAxisValid = false;
 	effectPos.Zero();
 	pullTime = 0;
+	boogieStart = boogieEnd = boogieNext = 0;
 	mega = false;
 	clawPos = clawDest = 0.0f;
 	clawsOpen = false;
@@ -71,13 +73,42 @@ float idHL2GravityGun::EntityMass( idEntity *ent ) {
 	return ( mass > 0.0f ? mass : phys->GetMass() ) / D3_MASS_PER_KG;
 }
 
-// CanPickupObject: loose physics objects and corpses, not living creatures, not too heavy
+// VPhysicsIsFlesh: a monster's ragdoll, a bleeding ragdoll (Doom's env_ragdoll bodies), or one with flesh on its model
+bool idHL2GravityGun::IsFlesh( idEntity *ent ) {
+	if ( !ent || !ent->GetPhysics()->IsType( idPhysics_AF::Type ) ) {
+		return false;
+	}
+	if ( ent->IsType( idAI::Type ) ) {
+		return true;
+	}
+	// Doom's env_ragdoll bodies bleed ("bleed", "smoke_wound_flesh"); their materials carry no flesh surface type
+	if ( ent->spawnArgs.GetBool( "bleed" ) || *ent->spawnArgs.GetString( "smoke_wound_flesh" ) ) {
+		return true;
+	}
+	const renderEntity_t *re = ent->GetRenderEntity();
+	if ( !re || !re->hModel ) {
+		return false;
+	}
+	for ( int i = 0; i < re->hModel->NumSurfaces(); i++ ) {
+		const modelSurface_t *surf = re->hModel->Surface( i );
+		if ( surf && surf->shader && surf->shader->GetSurfaceType() == SURFTYPE_FLESH ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// CanPickupObject: loose physics objects, not living creatures, not too heavy; corpses only for the supercharged
+// gun (HL2: the plain one turns away VPhysicsIsFlesh, both to the pickup and to the punt, which dry-fires)
 bool idHL2GravityGun::CanPickup( idEntity *ent ) const {
 	if ( !ent || ent == gameLocal.world || ent->IsType( idPlayer::Type ) ) {
 		return false;
 	}
+	if ( IsFlesh( ent ) ) {
+		return mega;
+	}
 	if ( ent->IsType( idAI::Type ) ) {
-		return static_cast<idAI *>( ent )->health <= 0 && ent->GetPhysics()->IsType( idPhysics_AF::Type );
+		return false;
 	}
 	idPhysics *phys = ent->GetPhysics();
 	return phys->IsType( idPhysics_RigidBody::Type ) || phys->IsType( idPhysics_AF::Type );
@@ -96,7 +127,8 @@ idEntity *idHL2GravityGun::FindTarget( idPlayer *player, trace_t &tr, float rang
 	idEntity *ent = tr.fraction < 1.0f ? gameLocal.entities[ tr.c.entityNum ] : NULL;
 	// a living creature (punt) or a loose object under the crosshair; anything else (walls, decorations,
 	// panels) falls through to the cone around the view, as FindObjectInCone after a failed trace
-	if ( ent && ( CanPickup( ent ) || ( ent->IsType( idAI::Type ) && static_cast<idAI *>( ent )->health > 0 ) ) ) {
+	// (a corpse under the plain gun's crosshair is the target too: it dry-fires at it, as HL2)
+	if ( ent && ( CanPickup( ent ) || IsFlesh( ent ) || ( ent->IsType( idAI::Type ) && static_cast<idAI *>( ent )->health > 0 ) ) ) {
 		return ent;
 	}
 
@@ -173,8 +205,8 @@ int idHL2GravityGun::Primary( idPlayer *player ) {
 			phys->SetLinearVelocity( phys->GetLinearVelocity( i ) + forward * force, i );
 		}
 		phys->Activate();
-		if ( mega && ent->IsType( idAI::Type ) ) {
-			static_cast<idAI *>( ent )->HL2Boogie( 3000 );		// CRagdollProp::OnPhysGunDrop
+		if ( mega && IsFlesh( ent ) ) {
+			Boogie( ent );		// CRagdollProp::OnPhysGunDrop
 		}
 		return PRIMARY_LAUNCHED;
 	}
@@ -190,7 +222,7 @@ int idHL2GravityGun::Primary( idPlayer *player ) {
 		PuntRagdoll( MegaKill( player, ent, forward ), forward );
 		return PRIMARY_PUNTED;
 	}
-	if ( mega && ent->IsType( idAI::Type ) && static_cast<idAI *>( ent )->health <= 0 && ent->GetPhysics()->IsType( idPhysics_AF::Type ) ) {
+	if ( mega && IsFlesh( ent ) ) {
 		PuntRagdoll( ent, forward );
 		return PRIMARY_PUNTED;
 	}
@@ -347,6 +379,46 @@ bool idHL2GravityGun::MegaTakes( idEntity *ent ) const {
 	return ai->GetAFPhysics()->GetNumBodies() > 0;
 }
 
+// CRagdollBoogie, SF_RAGDOLL_BOOGIE_ELECTRICAL for 3 s: a monster does it itself (idAI::HL2Boogie: kicks, sparks, arcs);
+// another ragdoll gets the kicks and the sparks here (HL2 boogies any ragdoll the supercharged gun punts or throws)
+void idHL2GravityGun::Boogie( idEntity *ent ) {
+	if ( ent->IsType( idAI::Type ) ) {
+		static_cast<idAI *>( ent )->HL2Boogie( 3000 );
+		return;
+	}
+	if ( !ent->GetPhysics()->IsType( idPhysics_AF::Type ) ) {
+		return;
+	}
+	boogieEnt = ent;
+	boogieStart = boogieNext = gameLocal.time;
+	boogieEnd = gameLocal.time + 3000;
+}
+
+// every 0.1..0.2 s each body a random kick of up to 150 u/s per axis; the electric sparks (hl2_boogie) on every body
+void idHL2GravityGun::UpdateBoogie( void ) {
+	idEntity *ent = boogieEnt.GetEntity();
+	if ( !ent || gameLocal.time >= boogieEnd || !ent->GetPhysics()->IsType( idPhysics_AF::Type ) ) {
+		boogieEnt = NULL;
+		return;
+	}
+	idPhysics_AF *phys = static_cast<idPhysics_AF *>( ent->GetPhysics() );
+	const idDeclParticle *sparks = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, "hl2_boogie" ) );
+	for ( int i = 0; i < phys->GetNumBodies(); i++ ) {
+		if ( sparks ) {
+			gameLocal.smokeParticles->EmitSmoke( sparks, boogieStart, ( i + 1 ) * 0.137f, phys->GetOrigin( i ), phys->GetAxis( i ) );
+		}
+	}
+	if ( gameLocal.time < boogieNext ) {
+		return;
+	}
+	for ( int i = 0; i < phys->GetNumBodies(); i++ ) {
+		idVec3 kick( gameLocal.random.CRandomFloat(), gameLocal.random.CRandomFloat(), gameLocal.random.CRandomFloat() );
+		phys->SetLinearVelocity( phys->GetLinearVelocity( i ) + kick * 150.0f, i );
+	}
+	phys->Activate();
+	boogieNext = gameLocal.time + 100 + gameLocal.random.RandomInt( 101 );
+}
+
 // CreateServerRagdoll + TakeDamage( 10000, DMG_PHYSGUN | DMG_REMOVENORAGDOLL ): dead, a ragdoll at once, no gibs
 idEntity *idHL2GravityGun::MegaKill( idPlayer *player, idEntity *ent, const idVec3 &dir ) {
 	idAI *ai = static_cast<idAI *>( ent );
@@ -367,9 +439,7 @@ void idHL2GravityGun::PuntRagdoll( idEntity *ent, idVec3 forward ) {
 		phys->SetLinearVelocity( phys->GetLinearVelocity( i ) + forward * 1500.0f, i );
 	}
 	phys->Activate();
-	if ( ent->IsType( idAI::Type ) ) {
-		static_cast<idAI *>( ent )->HL2Boogie( 3000 );		// OnPhysGunPickup, PUNTED_BY_CANNON: electrical, 3 s
-	}
+	Boogie( ent );		// OnPhysGunPickup, PUNTED_BY_CANNON: electrical, 3 s
 }
 
 /*

@@ -2256,6 +2256,7 @@ void idWeapon::PresentWeapon( bool showViewModel ) {
 	if ( hl2Gravity.Holding() && owner ) {
 		hl2Gravity.Update( owner );
 	}
+	hl2Gravity.UpdateBoogie();
 	hl2Gravity.SetMega( weaponDef && weaponDef->dict.GetBool( "hl2_mega" ) );
 	if ( owner && owner == gameLocal.GetLocalPlayer() && status != WP_HOLSTERED ) {
 		hl2Gravity.UpdateClaws( owner, this );	// only a view model with prongs_shut / prongs_open anims has claws

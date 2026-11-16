@@ -56,6 +56,7 @@ public:
 	void					ClawsAfterPrimary( int result );
 	void					ClawsAfterSecondary( int result );
 	void					SetMega( bool on ) { mega = on; }		// weapon_hl2_superphyscannon ("hl2_mega")
+	void					UpdateBoogie( void );
 
 private:
 	idEntityPtr<idEntity>	held;
@@ -67,6 +68,13 @@ private:
 	bool					mega;			// IsMegaPhysCannon (not saved: set by the weapon every frame)
 	idEntityPtr<idEntity>	pullItem;		// the pickup being pulled in (not saved: the pull ends with the button)
 	int						pullTime;		// last frame it was pulled
+	// a map ragdoll (Doom's env_ragdoll bodies: no monster, so not idAI::HL2Boogie) shaken after a supercharged punt
+	// or throw; not saved, it lasts 3 s
+	idEntityPtr<idEntity>	boogieEnt;
+	int						boogieStart;
+	int						boogieEnd;
+	int						boogieNext;
+	void					Boogie( idEntity *ent );
 
 	// the claws (OpenElements / CloseElements, the "active" pose parameter); not saved, they settle in a moment
 	enum { CLAWS_NONE, CLAWS_OPEN, CLAWS_CLOSED };
@@ -96,6 +104,7 @@ private:
 	idEntity *				MegaKill( idPlayer *player, idEntity *ent, const idVec3 &dir );
 	void					PuntRagdoll( idEntity *ent, idVec3 forward );
 	bool					CanPickup( idEntity *ent ) const;
+	static bool				IsFlesh( idEntity *ent );
 	static bool				IsItem( idEntity *ent );
 	static float			EntityMass( idEntity *ent );
 };

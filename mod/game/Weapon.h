@@ -425,7 +425,7 @@ private:
 	void					UpdateHL2Muzzle( bool show );
 	void					FreeHL2Muzzle( void );
 
-	enum { HL2_MAX_GLOWS = 16 };
+	enum { HL2_MAX_GLOWS = 20 };
 	renderEntity_t			hl2GlowEntity[ HL2_MAX_GLOWS ];
 	qhandle_t				hl2GlowHandle[ HL2_MAX_GLOWS ];
 	// D3HL2: the supercharged gravity gun's random arc from a claw to its core (DoEffectIdle)

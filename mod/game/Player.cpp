@@ -2355,6 +2355,7 @@ void idPlayer::SavePersistantInfo( void ) {
 	playerInfo.Clear();
 	inventory.GetPersistantData( playerInfo );
 	playerInfo.SetBool( "hl2_suit", hl2HasSuit );	// D3HL2
+	playerInfo.SetBool( "hl2_mega", spawnArgs.GetBool( "hl2_mega" ) );	// D3HL2: upgrade_physcannon
 	playerInfo.SetInt( "health", health );
 	playerInfo.SetInt( "current_weapon", currentWeapon );
 }

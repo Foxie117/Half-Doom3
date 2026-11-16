@@ -102,7 +102,8 @@ void idPlayer::HL2MegaInit( bool give ) {
 	idStr map = gameLocal.GetMapName();
 	map.StripPath();
 	map.StripFileExtension();
-	hl2MegaPhysCannon = false;
+	// upgrade_physcannon sets "hl2_mega" for good (spawnArgs: saved, and carried over level changes)
+	hl2MegaPhysCannon = spawnArgs.GetBool( "hl2_mega" );
 	for ( int i = 0; i < (int)( sizeof( maps ) / sizeof( maps[0] ) ); i++ ) {
 		if ( !map.Icmp( maps[i] ) ) {
 			hl2MegaPhysCannon = true;
@@ -114,6 +115,31 @@ void idPlayer::HL2MegaInit( bool give ) {
 				inventory.weapons |= 1 << i;
 			}
 		}
+	}
+}
+
+/*
+===============
+idPlayer::HL2UpgradePhysCannon
+
+upgrade_physcannon: the gravity gun supercharged from now on, as in the Citadel's field; given if missing, and the
+one in the hands is swapped at once
+===============
+*/
+void idPlayer::HL2UpgradePhysCannon( void ) {
+	spawnArgs.SetBool( "hl2_mega", true );
+	HL2MegaInit( false );
+	const int slot = SlotForWeapon( "weapon_chainsaw" );
+	if ( slot < 0 ) {
+		return;
+	}
+	inventory.weapons |= 1 << slot;
+	idWeapon *w = weapon.GetEntity();
+	if ( currentWeapon == slot && w && !w->IsHolstered() ) {
+		w->GetWeaponDef( "weapon_chainsaw", inventory.clip[ slot ] );
+		w->Raise();
+	} else {
+		idealWeapon = slot;
 	}
 }
 

@@ -439,6 +439,7 @@ public:
 	void					HL2GiveSuit( void );
 	void					HL2SuitInit( void );
 	void					HL2MegaInit( bool give );
+	void					HL2UpgradePhysCannon( void );
 	void					HL2SuitUpdate( const char *sentence, int noRepeat );
 	void					HL2SuitSay( const char *sentence );
 	void					HL2SuitDamage( const idDict &def, idEntity *inflictor, idEntity *attacker, int damage, int healthPrev );
