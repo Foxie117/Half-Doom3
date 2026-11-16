@@ -7,7 +7,9 @@ make the gradients; Doom's DrawStretchPic has one colour per quad, so the alpha 
 - dmg_side: the side streak, dmg_wide 36 x dmg_tall1 240, inner edge inset (240 - dmg_tall2 200) / 2 = 20 at the
   top and bottom. Quad v0 (0,0) a0, v1 (36,20) a1, v2 (36,220) a1, v3 (0,240) a0, drawn as triangles 012 and 023.
 - dmg_high: half the screen, alpha 1 at the screen edge to 0 at the centre.
-Materials blend GL_SRC_ALPHA, GL_ONE (additive with alpha) and take the colour from SetColor4 (vertexColor).
+Materials blend GL_SRC_ALPHA, GL_ONE (additive with alpha) and take the colour from SetColor4 through "colored" (parm0..3):
+the GUI's DrawStretchPic leaves vertex colours unset, with vertexColor the streaks came out yellowish and dim, as
+whatever the memory held (user 2026-11-16).
 """
 import os
 import sys
@@ -22,7 +24,7 @@ hl2/damage_side
 		blend		GL_SRC_ALPHA, GL_ONE
 		map			guis/assets/hl2hud/dmg_side.tga
 		clamp
-		vertexColor
+		colored
 	}
 }
 
@@ -32,7 +34,7 @@ hl2/damage_high
 		blend		GL_SRC_ALPHA, GL_ONE
 		map			guis/assets/hl2hud/dmg_high.tga
 		clamp
-		vertexColor
+		colored
 	}
 }
 
@@ -41,7 +43,7 @@ hl2/damage_full
 	{
 		blend		GL_SRC_ALPHA, GL_ONE
 		map			_white
-		vertexColor
+		colored
 	}
 }
 '''

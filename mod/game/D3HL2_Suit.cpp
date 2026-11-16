@@ -10,7 +10,8 @@
 // not help); back in air the drowning damage comes back, 10 every 2 s for up to 5 ticks (itbd_DrownRecover).
 // Flashlight: the suit's (F, Doom's impulse 11), r_flashlightfov 45 (60 here), r_flashlightfar 750.
 // The suit itself (IsSuitEquipped): Doom 3 opens in Mars City in a T-shirt, so the player is given the HEV
-// with the first PDA (GivePDA -> HL2GiveSuit, item_suit's HEV_AAx bell); every other map starts with it.
+// with the security armory's armor and pistol (GiveItem -> HL2GiveSuit, item_suit's HEV_AAx bell; user 2026-11-15:
+// not with the first PDA); every other map starts with it.
 // It carries over level changes ("hl2_suit" in the persistent player info) and savegames. Without it, as in
 // HL2: no status HUD (gui::hl2_suit), walking pace 150 (StartWalking), no sprint, flashlight, breather, suit
 // voice or armor pickups, and every hit shows the high damage indicator.
@@ -53,7 +54,13 @@ static const int HL2_SUIT_SONG_MS = 34600;		// the length of music/hl1_song11
 
 // CItemSuit::MyTouch
 void idPlayer::HL2SongThink( void ) {
-	if ( hl2SongEmitter && gameLocal.time >= hl2SongEnd ) {
+	// hl2SongEnd: the ms of the track still to play, counted down by the frames that really ran. A skipped cutscene
+	// runs the game's clock on by tens of seconds in one frame while the music plays on: by the clock the song had
+	// ended and was stopped (user 2026-11-15: "the suit's music vanished after a while")
+	if ( hl2SongEmitter ) {
+		hl2SongEnd -= gameLocal.msec;
+	}
+	if ( hl2SongEmitter && hl2SongEnd <= 0 ) {
 		hl2SongEmitter->StopSound( SND_CHANNEL_ANY );
 		hl2SongEmitter->Free( true );
 		hl2SongEmitter = NULL;
@@ -75,7 +82,7 @@ void idPlayer::HL2GiveSuit( void ) {
 		hl2SongEmitter = gameSoundWorld->AllocSoundEmitter();
 		if ( hl2SongEmitter ) {
 			hl2SongEmitter->StartSound( declManager->FindSound( "hl2_suit_song" ), SND_CHANNEL_ANY, 0.0f, SSF_GLOBAL | SSF_LOOPING );
-			hl2SongEnd = gameLocal.time + HL2_SUIT_SONG_MS;
+			hl2SongEnd = HL2_SUIT_SONG_MS;
 		}
 		hiddenWeapon = false;
 	}
@@ -113,7 +120,7 @@ void idPlayer::HL2MegaInit( bool give ) {
 void idPlayer::HL2SuitInit( void ) {
 	// persistent info from the last level, else: only Mars City's opening is without the suit
 	idStr map = gameLocal.GetMapName();
-	hl2HasSuit = spawnArgs.GetBool( "hl2_suit", ( map.Find( "mars_city1", false ) == -1 ) ? "1" : "0" ) || inventory.pdas.Num() > 0;
+	hl2HasSuit = spawnArgs.GetBool( "hl2_suit", ( map.Find( "mars_city1", false ) == -1 ) ? "1" : "0" );
 	HL2MegaInit( true );
 	hl2AuxPower = 100.0f;
 	hl2Sprinting = false;
@@ -414,7 +421,7 @@ void idPlayer::HL2UpdateFlashlight( void ) {
 		// its frame and Doom's maps are darker, testers found it too narrow: 60
 		const float range = 750.0f;
 		const float half = range * idMath::Tan( DEG2RAD( 60.0f * 0.5f ) );
-		hl2FlashlightLight.shader = declManager->FindMaterial( "lights/flashlight5" );
+		hl2FlashlightLight.shader = declManager->FindMaterial( "lights/hl2_flashlight" );	// materials/hl2_flashlight.mtr: zeroClamp
 		hl2FlashlightLight.pointLight = false;
 		hl2FlashlightLight.target.Set( range, 0.0f, 0.0f );
 		hl2FlashlightLight.right.Set( 0.0f, -half, 0.0f );

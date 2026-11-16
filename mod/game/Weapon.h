@@ -428,6 +428,15 @@ private:
 	enum { HL2_MAX_GLOWS = 16 };
 	renderEntity_t			hl2GlowEntity[ HL2_MAX_GLOWS ];
 	qhandle_t				hl2GlowHandle[ HL2_MAX_GLOWS ];
+	// D3HL2: the supercharged gravity gun's random arc from a claw to its core (DoEffectIdle)
+	enum { HL2_ZAP_SEGMENTS = 6 };
+	renderEntity_t			hl2ZapEntity[ HL2_ZAP_SEGMENTS ];
+	qhandle_t				hl2ZapHandle[ HL2_ZAP_SEGMENTS ];
+	int						hl2ZapStart;
+	int						hl2ZapLife;
+	int						hl2ZapFork;			// 1 or 2: att_fork1t / att_fork2t
+	float					hl2ZapEndWidth;
+	void					UpdateHL2Zap( bool show );
 	bool					hl2LaserOn;
 	idVec3					hl2LaserStart;
 	idVec3					hl2LaserDot;

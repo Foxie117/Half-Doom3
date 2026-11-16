@@ -162,6 +162,14 @@ def write_mesh(m, path, mat_prefix, joints, locals_for, bind_local=None):
                     local = ptb[:, :3] @ np.array(v['pos']) + ptb[:, 3]
                     weights.append((bone + 1, w, local))
                 f.write('\tvert %d ( %s ) %d %d\n' % (remap[vi], fmt(eyes.get(vi, v['uv'])), start, len(v['weights'])))
+            # triangles of no area (the vertex list keeps their vertices: .md5flex indexes them): Source draws nothing
+            # for them, Doom's tangent derivation divides by their area, and the NaN normals spread to the vertices
+            # around: G-Man's forehead lit in flickering dark triangles (user 2026-11-16)
+            keep = []
+            for a, b, c in tris:
+                if np.linalg.norm(np.cross(pos[b] - pos[a], pos[c] - pos[a])) > 1e-6:
+                    keep.append((a, b, c))
+            tris = keep
             f.write('\n\tnumtris %d\n' % len(tris))
             for ti, (a, b, c) in enumerate(tris):
                 if flip:

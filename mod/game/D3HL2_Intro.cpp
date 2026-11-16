@@ -1050,7 +1050,8 @@ void idHL2Intro::DrawStars( const renderView_t &view, float t ) {
 			continue;
 		}
 		along.Normalize();
-		const idVec2 side( -along.y * Max( w, 0.6f ) * 0.5f, along.x * Max( w, 0.6f ) * 0.5f );
+		// at least 2 pixels at 720p: thinner, the soft edge across them stepped along the line (user: "crooked")
+		const idVec2 side( -along.y * Max( w, 1.0f ) * 0.5f, along.x * Max( w, 1.0f ) * 0.5f );
 		renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, idMath::ClampFloat( 0.0f, 1.0f, a ) );
 		renderSystem->DrawStretchTri( p[ 0 ] - side, p[ 1 ] - side, p[ 1 ] + side, idVec2( 0, 0 ), idVec2( 1, 0 ), idVec2( 1, 1 ), mat );
 		renderSystem->DrawStretchTri( p[ 0 ] - side, p[ 1 ] + side, p[ 0 ] + side, idVec2( 0, 0 ), idVec2( 1, 1 ), idVec2( 0, 1 ), mat );
@@ -1156,8 +1157,10 @@ void idHL2Intro::Draw( const renderView_t *playerView ) {
 			gameRenderWorld->RenderScene( playerView );
 		}
 	} else if ( world && GManView( view, t ) ) {
-		world->RenderScene( &view );
+		// the streaks first: he is drawn over them (user: they went across his face). The world's view clears no
+		// colour, the black quad above did
 		DrawStars( view, t );
+		world->RenderScene( &view );
 	}
 	renderSystem->CaptureRenderToImage( "_hl2introGMan" );
 

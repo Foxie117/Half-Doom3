@@ -340,6 +340,12 @@ void idMD5Mesh::UpdateSurface( const struct renderEntity_s *ent, const idJointMa
 		TransformVerts( tri->verts, entJoints );
 	}
 	ApplyHL2Flexes( tri->verts, ent, entJoints );	// D3HL2
+	if ( hl2Flexes.Num() && ent->hl2FlexWeights ) {
+		// D3HL2: the dominant triangles' tangents (R_DeriveUnsmoothedTangents) keep the bind pose's normalization: the
+		// flexes reshape the triangles, so their normals came out the wrong length and the face lit in dark patches
+		// along its triangles (G-Man's forehead with his brows up, user 2026-11-16). The smoothed derivation instead
+		tri->dominantTris = NULL;
+	}
 
 	// replicate the mirror seam vertexes
 	base = deformInfo->numOutputVerts - deformInfo->numMirroredVerts;

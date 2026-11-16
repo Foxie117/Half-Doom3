@@ -326,6 +326,7 @@ void idSessionLocal::Clear() {
 
 	insideUpdateScreen = false;
 	insideExecuteMapChange = false;
+	hl2LastFrame = false;
 
 	loadingSaveGame = false;
 	savegameFile = NULL;
@@ -424,6 +425,7 @@ void idSessionLocal::Stop() {
 
 	insideUpdateScreen = false;
 	insideExecuteMapChange = false;
+	hl2LastFrame = false;
 
 	// drop all guis
 	SetGUI( NULL, NULL );
@@ -959,6 +961,7 @@ void idSessionLocal::StartPlayingRenderDemo( idStr demoName ) {
 	insideExecuteMapChange = true;
 	UpdateScreen();
 	insideExecuteMapChange = false;
+	hl2LastFrame = false;
 	guiLoading->SetStateString( "demo", "" );
 
 	// setup default render demo settings
@@ -1586,6 +1589,18 @@ void idSessionLocal::ExecuteMapChange( bool noFadeWipe ) {
 	fullMapName += mapString;
 	fullMapName.StripFileExtension();
 
+	// D3HL2: HL2 holds the level's last frame under LOADING on a level change (transition.gui); the frame is drawn
+	// once more and captured before the map goes, as StartWipe captures it for Doom's wipe
+	hl2LastFrame = false;
+	if ( mapSpawned && !IsMultiplayer() && !guiActive ) {
+		// a frame of its own: outside one only the 2D of the HUD reached the capture, the world's view didn't
+		renderSystem->BeginFrame( renderSystem->GetScreenWidth(), renderSystem->GetScreenHeight() );
+		Draw();
+		renderSystem->CaptureRenderToImage( "_hl2lastFrame" );
+		renderSystem->EndFrame( NULL, NULL );
+		hl2LastFrame = true;
+	}
+
 	// shut down the existing game if it is running
 	UnloadMap();
 
@@ -1742,6 +1757,7 @@ void idSessionLocal::ExecuteMapChange( bool noFadeWipe ) {
 
 	// stop drawing the laoding screen
 	insideExecuteMapChange = false;
+	hl2LastFrame = false;
 
 	Sys_SetPhysicalWorkMemory( -1, -1 );
 
@@ -2528,6 +2544,26 @@ void idSessionLocal::Draw() {
 	bool fullConsole = false;
 
 	if ( insideExecuteMapChange ) {
+		// D3HL2: the level's last frame under the level change's LOADING (the capture sits in the low corner of a
+		// power of two image); other loading guis draw their own background
+		const bool transition = guiLoading && idStr::FindText( guiLoading->Name(), "hl2load/transition" ) >= 0;
+		if ( transition ) {
+			renderSystem->SetColor4( 0.0f, 0.0f, 0.0f, 1.0f );
+			renderSystem->DrawStretchPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
+			if ( hl2LastFrame ) {
+				const int w = renderSystem->GetScreenWidth(), h = renderSystem->GetScreenHeight();
+				int pw = 1, ph = 1;
+				while ( pw < w ) {
+					pw <<= 1;
+				}
+				while ( ph < h ) {
+					ph <<= 1;
+				}
+				renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
+				renderSystem->DrawStretchPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, (float)h / ph, (float)w / pw, 0,
+					declManager->FindMaterial( "_hl2lastFrame" ) );
+			}
+		}
 		if ( guiLoading ) {
 			guiLoading->Redraw( com_frameTime );
 		}

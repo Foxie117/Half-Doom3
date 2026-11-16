@@ -51,3 +51,15 @@ hl2_wallhealth_charge_loop {
 	looping
 	sound/hl2/items/medcharge4.wav
 }
+
+// D3HL2: Weapon_MegaPhysCannon.ChargeZap (volume 0.1, a quarter of the plain hold loop's 0.4: -12 dB; pitch 90..110),
+// the supercharged gravity gun's random arc from a claw to its core (idWeapon::UpdateHL2Zap)
+hl2_megaphyscannon_chargezap {
+	minDistance	5
+	maxDistance	20
+	volume		-12.0
+	sound/hl2/weapons/physcannon/superphys_small_zap1.wav
+	sound/hl2/weapons/physcannon/superphys_small_zap2.wav
+	sound/hl2/weapons/physcannon/superphys_small_zap3.wav
+	sound/hl2/weapons/physcannon/superphys_small_zap4.wav
+}

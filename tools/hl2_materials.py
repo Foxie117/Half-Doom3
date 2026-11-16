@@ -28,6 +28,7 @@ import vtf
 # the game raises where the lights around the player are weak (idWeapon::HL2UpdateMinLight); 0 on other entities.
 AMBIENT = 'parm10'
 WORLD_AMBIENT = 0.15
+TEETH_DIFFUSE = 0.35      # teeth and tongue (HL2 Teeth shader): dim, as the inside of the mouth
 FRESNEL_SCALE = 0.8     # tuned on G-Man against Doom 3's people: face specular mean ~15 / 255
 EYE_SPECULAR = 70       # eyes: wet, a highlight from the lights (HL2's glint); more glared under the intro's spots
 IRIS_GLOW = 0.08        # eyes: the iris added on its own, lit or not, a trace of HL2's green in the dark
@@ -106,6 +107,14 @@ def convert(hl2_root, mod_dir, prefix, vmt_rel, tmp_dir):
         return ('%s/%s\n{\n\tnoshadows\n\tclamp\n\tdiffusemap\t%s/%s_d.tga\n\tspecularmap\t%s/%s_s.tga\n'
                 '\t{\n\t\tblend\tadd\n\t\tmap\t%s/%s_glow.tga\n\t\trgb\t%g\n\t}\n}\n') % (
             prefix, name, prefix, name, prefix, name, prefix, name, IRIS_GLOW)
+
+    if shader_of(os.path.join(hl2_root, vmt_rel)) == 'teeth':
+        # HL2's Teeth shader (teeth, tongue: MouthShader) lights them by how far forward they are in the mouth: dim,
+        # the back dark. Doom lights them as skin, with no shadow from the lips: the mouth glowed red (user
+        # 2026-11-15). Darker, and no ambient stage
+        Image.fromarray((base[..., :3].astype(np.float32) * TEETH_DIFFUSE).astype(np.uint8)).save(
+            os.path.join(out_dir, name + '_d.tga'))
+        return '%s/%s\n{\n\tnoshadows\n\tdiffusemap\t%s/%s_d.tga\n}\n' % (prefix, name, prefix, name)
 
     Image.fromarray(base[..., :3]).save(os.path.join(out_dir, name + '_d.tga'))
     stages.append('\tdiffusemap\t%s/%s_d.tga' % (prefix, name))

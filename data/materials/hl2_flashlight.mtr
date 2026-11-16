@@ -1,0 +1,12 @@
+// D3HL2: the suit's flashlight (idPlayer::HL2UpdateFlashlight). Doom's lights/flashlight5 image has no material of
+// its own: the default one clamps, so its edge pixels went on past the cone and its square showed on what was near
+// (the hands, user 2026-11-15); zeroClamp is black outside it
+lights/hl2_flashlight
+{
+	{
+		forceHighQuality
+		map		lights/flashlight5.tga
+		colored
+		zeroClamp
+	}
+}

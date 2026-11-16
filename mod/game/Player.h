@@ -289,7 +289,8 @@ public:
 	bool					hl2QiWarnHealth;
 	// D3HL2: HEV suit (D3HL2_Suit.cpp)
 	enum { HL2_SUIT_QUEUE = 4 };
-	bool					hl2HasSuit;				// IsSuitEquipped: from the first PDA on (HL2GiveSuit)
+	bool					hl2IntroWeaponOff;		// D3HL2: weapon put away by HL2's intro (not saved: the intro isn't)
+	bool					hl2HasSuit;				// IsSuitEquipped: from the armory's pistol or armor on (HL2GiveSuit)
 	bool					hl2MegaPhysCannon;		// the supercharged gravity gun: hell1 and the maps after it
 	float					hl2AuxPower;
 	bool					hl2Sprinting;

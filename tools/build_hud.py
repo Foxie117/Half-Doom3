@@ -361,6 +361,18 @@ def main(base, mod):
     a, b = window('AudioWaveForm')
     text = text[:a] + re.sub(r'rect\s+132, 4, 43, 12', 'rect\t\t128, 8, 112, 12', text[a:b], count=1) + text[b:]
     text = text.replace('"-18 402 248 64"', '"140 402 248 64"').replace('"-18 402 100 64"', '"140 402 100 64"')
+    # "Incoming transmission" / "Playing audio log" stand still in the middle of the panel (user 2026-11-15: Doom's
+    # two marquee copies, 140..210 wide in a 112 wide window, ran off it); the second copy stays empty
+    for first, second in (('RadioWin2Scroll1', 'RadioWin2Scroll2'), ('AudioWin2Scroll1', 'AudioWin2Scroll2')):
+        a, b = window(first)
+        label = re.search(r'text\s+"([^"]*)"', text[a:b]).group(1)
+        # Doom's strings end in " -" for the marquee's gap (#str_02016 " Incoming Communication -"): without it
+        label = {'#str_02016': 'Incoming Communication'}.get(label, label)
+        still = ('windowDef %s {\n\trect 0, 0, 112, 14\n\ttext "%s"\n\ttextscale %s\n\tfont\t"fonts/hl2verdana"\n'
+                 '\tforecolor\t%s\n\ttextalign 1\n\tvisible 0\n}' % (first, label, scale(TALL_TEXT), FG))
+        text = text[:a] + still.replace('\n', nl + '\t\t\t') + text[b:]
+        a, b = window(second)
+        text = text[:a] + ('windowDef %s {\n\trect 0, 0, 0, 0\n\tvisible 0\n}' % second).replace('\n', nl + '\t\t\t') + text[b:]
     text = notices(text, nl)
     # the name of who you look at and "Talk": a HUD panel with HUD labels, as HEALTH and SUIT; the shadows go
     for name in ('NPCName2', 'NPCName1'):

@@ -201,6 +201,7 @@ public:
 	idSoundWorld *		menuSoundWorld;			// so the game soundWorld can be muted
 
 	bool				insideExecuteMapChange;	// draw loading screen and update
+	bool				hl2LastFrame;			// D3HL2: the game's last frame captured for the transition's LOADING
 												// screen on prints
 	int					bytesNeededForMapLoad;	//
 

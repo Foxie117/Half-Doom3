@@ -58,6 +58,7 @@ hl2_flesh_bulletimpact {
 
 hl2_suit_song {
 	global
+	soundClass	1		// as the intro's music: no level's fade of class 0, no reverb (engine: snd_world.cpp)
 	volume		9
 	sound/hl2/music/hl1_song11.wav
 }

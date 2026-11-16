@@ -257,6 +257,12 @@ idWeapon::idWeapon() {
 	for ( int i = 0; i < HL2_MAX_GLOWS; i++ ) {
 		hl2GlowHandle[ i ] = -1;
 	}
+	for ( int i = 0; i < HL2_ZAP_SEGMENTS; i++ ) {
+		hl2ZapHandle[ i ] = -1;
+	}
+	hl2ZapStart = hl2ZapLife = 0;
+	hl2ZapFork = 1;
+	hl2ZapEndWidth = 4.0f;
 	owner					= NULL;
 	worldModel				= NULL;
 	weaponDef				= NULL;
@@ -736,6 +742,14 @@ void idWeapon::Clear( void ) {
 		hl2GlowHandle[ i ] = -1;
 		memset( &hl2GlowEntity[ i ], 0, sizeof( hl2GlowEntity[ i ] ) );
 	}
+	for ( int i = 0; i < HL2_ZAP_SEGMENTS; i++ ) {
+		if ( hl2ZapHandle[ i ] != -1 && gameRenderWorld ) {
+			gameRenderWorld->FreeEntityDef( hl2ZapHandle[ i ] );
+		}
+		hl2ZapHandle[ i ] = -1;
+		memset( &hl2ZapEntity[ i ], 0, sizeof( hl2ZapEntity[ i ] ) );
+	}
+	hl2ZapLife = 0;
 
 	DeconstructScriptObject();
 	scriptObject.Free();
@@ -2235,6 +2249,7 @@ void idWeapon::PresentWeapon( bool showViewModel ) {
 	UpdateHL2Laser();	// D3HL2
 	UpdateHL2Beam();
 	UpdateHL2Glows( showViewModel && !hide && status != WP_HOLSTERED && !IsHidden() );
+	UpdateHL2Zap( showViewModel && !hide && status != WP_HOLSTERED && !IsHidden() );
 	UpdateHL2Muzzle( showViewModel && !hide && status != WP_HOLSTERED && !IsHidden() );
 	UpdateHL2Charger( showViewModel && !hide && status != WP_HOLSTERED && !IsHidden() );
 	UpdateHL2Smoke( showViewModel && !hide && status != WP_HOLSTERED && !IsHidden() );
@@ -2560,6 +2575,9 @@ gun's glows, weapon_physcannon.cpp). Weapon def keys "hl2_glow1".."hl2_glow16":
 	"<joint> <sprite model> <r> <g> <b> <a> <always|idle|hold>"
 idle / hold: only while the gravity gun holds nothing / something. The sprite models are camera-facing quads
 (tools/build_sprites.py, material "colored": the colour is r g b times a, additive).
+They flicker as HL2's (DoEffectIdle): each frame a brightness of 32..48 (the supercharged gun) or 16..24 (the plain
+one) and a scale of 0.15..0.2 or 0.3..0.35, here as factors around the def's values; while an arc runs from a claw
+(UpdateHL2Zap) that claw's tip glows up as HL2 turns its end sprite on.
 ================
 */
 void idWeapon::UpdateHL2Glows( bool show ) {
@@ -2600,18 +2618,107 @@ void idWeapon::UpdateHL2Glows( bool show ) {
 		idVec3 origin;
 		idMat3 axis;
 		GetGlobalJointTransform( true, handle, origin, axis );
+		const bool mega = weaponDef->dict.GetBool( "hl2_mega" );
+		float bright = 0.8f + 0.4f * gameLocal.random.RandomFloat();
+		const float scale = mega ? ( 0.15f + 0.05f * gameLocal.random.RandomFloat() ) / 0.175f :
+			( 0.3f + 0.05f * gameLocal.random.RandomFloat() ) / 0.325f;
+		if ( hl2ZapLife > 0 && gameLocal.time - hl2ZapStart < hl2ZapLife && !idStr::Icmp( joint, va( "att_fork%dt", hl2ZapFork ) ) ) {
+			bright *= 4.0f;
+		}
 		ent.origin = origin;
-		ent.axis = mat3_identity;
-		ent.bounds = ent.hModel->Bounds( &ent );
-		ent.shaderParms[ SHADERPARM_RED ] = r * a;
-		ent.shaderParms[ SHADERPARM_GREEN ] = g * a;
-		ent.shaderParms[ SHADERPARM_BLUE ] = b * a;
+		ent.axis = mat3_identity * scale;
+		ent.bounds = ent.hModel->Bounds( &ent );		// the model's own: the axis scales it
+		ent.shaderParms[ SHADERPARM_RED ] = r * a * bright;
+		ent.shaderParms[ SHADERPARM_GREEN ] = g * a * bright;
+		ent.shaderParms[ SHADERPARM_BLUE ] = b * a * bright;
 		ent.shaderParms[ SHADERPARM_ALPHA ] = 1.0f;
 		if ( hl2GlowHandle[ i ] == -1 ) {
 			hl2GlowHandle[ i ] = gameRenderWorld->AddEntityDef( &ent );
 		} else {
 			gameRenderWorld->UpdateEntityDef( hl2GlowHandle[ i ], &ent );
 		}
+	}
+}
+
+/*
+================
+idWeapon::UpdateHL2Zap
+
+D3HL2: the supercharged gravity gun's idle arcs (CWeaponPhysCannon::DoEffectIdle): one chance in 101 each 15 ms tick
+a lightning beam (sprites/lgtning_noz: hl2/megabeam) from claw tip fork1t or fork2t to the core, noise 8..16, width
+1 to 2..8, white, brightness 128, 0.2..0.4 s; the claw's end sprite on that long and Weapon_MegaPhysCannon.ChargeZap.
+Here six _BEAM segments jittered sideways, as idAI's tesla arcs, on the view model (weapon depth hack, the owner's
+view only)
+================
+*/
+void idWeapon::UpdateHL2Zap( bool show ) {
+	const bool mega = show && weaponDef && weaponDef->dict.GetBool( "hl2_mega" ) && owner;
+	const int now = gameLocal.time;
+	if ( mega && !( hl2ZapLife > 0 && now - hl2ZapStart < hl2ZapLife ) &&
+		gameLocal.random.RandomFloat() < ( 1.0f / 101.0f ) * ( gameLocal.msec / 15.0f ) ) {
+		hl2ZapStart = now;
+		hl2ZapLife = (int)SEC2MS( 0.2f + 0.2f * gameLocal.random.RandomFloat() );
+		hl2ZapFork = 1 + gameLocal.random.RandomInt( 2 );
+		hl2ZapEndWidth = 2.0f + 6.0f * gameLocal.random.RandomFloat();
+		StartSoundShader( declManager->FindSound( "hl2_megaphyscannon_chargezap" ), SND_CHANNEL_ANY, 0, false, NULL );
+	}
+	const bool alive = mega && hl2ZapLife > 0 && now - hl2ZapStart < hl2ZapLife;
+	jointHandle_t from = alive ? animator.GetJointHandle( va( "att_fork%dt", hl2ZapFork ) ) : INVALID_JOINT;
+	jointHandle_t to = alive ? animator.GetJointHandle( "barrel" ) : INVALID_JOINT;
+	if ( from == INVALID_JOINT || to == INVALID_JOINT ) {
+		for ( int i = 0; i < HL2_ZAP_SEGMENTS; i++ ) {
+			if ( hl2ZapHandle[ i ] != -1 ) {
+				gameRenderWorld->FreeEntityDef( hl2ZapHandle[ i ] );
+				hl2ZapHandle[ i ] = -1;
+			}
+		}
+		return;
+	}
+	idVec3 a, b;
+	idMat3 axis;
+	GetGlobalJointTransform( true, from, a, axis );
+	GetGlobalJointTransform( true, to, b, axis );
+	const idMaterial *mtr = declManager->FindMaterial( "hl2/megabeam" );
+	const float level = 128.0f / 255.0f;
+	// Source's beam noise is in its own units over the beam; about a quarter of this short beam's length
+	const float noise = ( b - a ).LengthFast() * 0.25f;
+	idVec3 start = a;
+	for ( int j = 0; j < HL2_ZAP_SEGMENTS; j++ ) {
+		renderEntity_t &beam = hl2ZapEntity[ j ];
+		if ( hl2ZapHandle[ j ] == -1 ) {
+			memset( &beam, 0, sizeof( beam ) );
+			beam.hModel = renderModelManager->FindModel( "_BEAM" );
+			beam.customShader = mtr;
+			beam.noShadow = true;
+			beam.axis = mat3_identity;
+			beam.weaponDepthHack = true;
+			beam.allowSurfaceInViewID = owner->entityNumber + 1;
+		}
+		const float f = (float)( j + 1 ) / HL2_ZAP_SEGMENTS;
+		idVec3 end = a + ( b - a ) * f;
+		if ( j < HL2_ZAP_SEGMENTS - 1 ) {
+			end += idVec3( gameLocal.random.CRandomFloat(), gameLocal.random.CRandomFloat(), gameLocal.random.CRandomFloat() ) * noise;
+		}
+		beam.shaderParms[ SHADERPARM_RED ] = level;
+		beam.shaderParms[ SHADERPARM_GREEN ] = level;
+		beam.shaderParms[ SHADERPARM_BLUE ] = level;
+		beam.shaderParms[ SHADERPARM_ALPHA ] = 1.0f;
+		// the view model is about a quarter of the world's scale: HL2's widths 1 .. 2-8 shrunk alike
+		beam.shaderParms[ SHADERPARM_BEAM_WIDTH ] = 0.25f * ( 1.0f + ( hl2ZapEndWidth - 1.0f ) * f );
+		beam.origin = start;
+		beam.shaderParms[ SHADERPARM_BEAM_END_X ] = end.x;
+		beam.shaderParms[ SHADERPARM_BEAM_END_Y ] = end.y;
+		beam.shaderParms[ SHADERPARM_BEAM_END_Z ] = end.z;
+		beam.bounds.Clear();
+		beam.bounds.AddPoint( vec3_origin );
+		beam.bounds.AddPoint( end - start );
+		beam.bounds.ExpandSelf( 4.0f );
+		if ( hl2ZapHandle[ j ] == -1 ) {
+			hl2ZapHandle[ j ] = gameRenderWorld->AddEntityDef( &beam );
+		} else {
+			gameRenderWorld->UpdateEntityDef( hl2ZapHandle[ j ], &beam );
+		}
+		start = end;
 	}
 }
 

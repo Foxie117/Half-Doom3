@@ -1036,6 +1036,7 @@ idPlayer::idPlayer() {
 	hl2AdmireEnd			= 0;
 	hl2SongEmitter			= NULL;
 	hl2SongEnd				= 0;
+	hl2IntroWeaponOff		= false;
 	hl2ZoomStart			= -100000;
 	hl2BobLast				= 0;
 	maxRespawnTime			= 0;
@@ -1604,10 +1605,8 @@ void idPlayer::Spawn( void ) {
 	}
 
 	if ( gameLocal.world->spawnArgs.GetBool( "no_Weapons" ) ) {
-		hiddenWeapon = true;
-		if ( weapon.GetEntity() ) {
-			weapon.GetEntity()->LowerWeapon();
-		}
+		// D3HL2: the fists are up and swing from the start (user 2026-11-15); Doom lowered them here
+		hiddenWeapon = false;
 		idealWeapon = 0;
 	} else {
 		hiddenWeapon = false;
@@ -3188,6 +3187,13 @@ bool idPlayer::GiveItem( idItem *item ) {
 
 	item->GetAttributes( attr );
 
+	// D3HL2: the HEV comes with the security armory's armor and pistol in Mars City (the guard's window), before
+	// they're given: armor wants the suit
+	if ( !hl2HasSuit && ( !idStr::Icmp( item->GetEntityDefName(), "weapon_pistol" ) ||
+		!idStr::Icmp( item->GetEntityDefName(), "item_armor_security" ) ) ) {
+		HL2GiveSuit();
+	}
+
 	// D3HL2: the pickup history shows what the item changed
 	int ammoBefore[ AMMO_NUMTYPES ];
 	memcpy( ammoBefore, inventory.ammo, sizeof( ammoBefore ) );
@@ -3615,7 +3621,6 @@ void idPlayer::GivePDA( const char *pdaName, idDict *item )
 	const idDeclPDA *pda = static_cast< const idDeclPDA* >( declManager->FindType( DECL_PDA, pdaName ) );
 
 	inventory.pdas.AddUnique( pdaName );
-	HL2GiveSuit();		// D3HL2: the HEV comes with the first PDA
 
 	// Copy any videos over
 	for ( int i = 0; i < pda->GetNumVideos(); i++ ) {
@@ -6595,6 +6600,14 @@ void idPlayer::Think( void ) {
 		usercmd.rightmove = 0;
 		usercmd.upmove = 0;
 		usercmd.buttons = 0;
+		// the fists put away as in Doom's cutscenes: the intro shows the player's view as its last second view
+		if ( weaponEnabled ) {
+			Event_DisableWeapon();
+			hl2IntroWeaponOff = true;
+		}
+	} else if ( hl2IntroWeaponOff ) {
+		hl2IntroWeaponOff = false;
+		Event_EnableWeapon();
 	}
 
 	// clear the ik before we do anything else so the skeleton doesn't get updated twice
@@ -8169,7 +8182,7 @@ idPlayer::Event_EnableWeapon
 ==================
 */
 void idPlayer::Event_EnableWeapon( void ) {
-	hiddenWeapon = HL2NoWeapons();
+	hiddenWeapon = false;		// D3HL2: the fists stay up before the suit too
 	weaponEnabled = true;
 	if ( weapon.GetEntity() ) {
 		weapon.GetEntity()->ExitCinematic();

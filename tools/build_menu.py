@@ -79,17 +79,54 @@ CHAPTER_AMMO = {'weapon_shotgun': {'ammo_shells': 18}, 'weapon_machinegun': {'am
                 'weapon_plasmagun': {'ammo_cells': 6}, 'weapon_rocketlauncher': {'ammo_rockets': 3}, 'weapon_bfg': {'ammo_bfg': 12}}
 
 
-def chapter_loadouts():
-    """def keys "loadout_<map>_<key>": set on the player's spawnArgs for a game started on that map (Player.cpp)"""
+def map_inventory(base, name):
+    """what picking things up on a map puts in the inventory, as Doom gives it: item_pda's pda_name (GivePDA), item_videocd's
+    video (GiveVideo), target_giveemail's email (GiveEmail); the map from the newest pak holding it"""
+    text = None
+    for pak in sorted(os.listdir(base), reverse=True):
+        if pak.lower().endswith('.pk4'):
+            z = zipfile.ZipFile(os.path.join(base, pak))
+            if 'maps/game/%s.map' % name in z.namelist():
+                text = z.read('maps/game/%s.map' % name).decode('latin1')
+                break
+    pdas, videos, emails = [], [], []
+    if text is None:
+        return pdas, videos, emails
+    for block in re.split(r'\n// entity \d+\n', text):
+        kv = dict(re.findall(r'^"([^"]*)" "([^"]*)"$', block, re.M))
+        cls = kv.get('classname', '')
+        if cls == 'item_pda' and kv.get('pda_name'):
+            pdas.append(kv['pda_name'])
+        elif cls == 'item_videocd' and kv.get('video'):
+            videos.append(kv['video'])
+        elif cls == 'target_giveemail' and kv.get('email'):
+            emails.append(kv['email'])
+    return pdas, videos, emails
+
+
+def chapter_loadouts(base):
+    """def keys "loadout_<map>_<key>": set on the player's spawnArgs for a game started on that map (Player.cpp); with the
+    weapons, what the maps before it hand out: their PDAs (audio logs and emails come with them), video discs and emails
+    (user 2026-11-15: a chapter start had the weapons but none of the discs and PDAs), as idInventory::RestoreInventory
+    reads them (pdas / pda_N, videos / video_N, emails / email_N). The personal PDA comes with its video (marine_sop)."""
     lines = []
+    pdas, videos, emails = ['personal'], ['marine_sop'], []
     weapons = ['weapon_fists', 'weapon_pistol', 'weapon_flashlight', 'weapon_pda']
     first = dict(CHAPTER_WEAPONS)
+    prev = CHAPTERS[0][0]
     for m, _ in CHAPTERS[1:]:
+        got = map_inventory(base, prev)
+        for have, new in zip((pdas, videos, emails), got):
+            have += [x for x in new if x not in have]
+        prev = m
         weapons += first.get(m, [])
         keys = {'weapon': ','.join(weapons), 'armor': 25 if len(weapons) < 7 else 50, 'ammo_bullets': 72,
                 'current_weapon': 3 if 'weapon_machinegun' in weapons else 1}
         for w in weapons:
             keys.update(CHAPTER_AMMO.get(w, {}))
+        for key, have in (('pda', pdas), ('video', videos), ('email', emails)):
+            keys[key + 's'] = len(have)
+            keys.update(('%s_%d' % (key, i), v) for i, v in enumerate(have))
         lines += ['\t"loadout_game/%s_%s"\t"%s"\n' % (m, k, v) for k, v in keys.items()]
     return ''.join(lines)
 
@@ -1117,7 +1154,7 @@ def loading_guis(base, mod):
                           'matcolor\t1, 1, 1, 1', 'cstAnchor\t4', 'noclip\t\t1', 'noevents\t1'))
         kids += [dialog, plaque]
         open(os.path.join(out_dir, m + '.gui'), 'w', encoding='latin1', newline='\n').write(desktop(kids))
-    # a level change and the reload after death: HL2 shows LOADING in the middle of the screen (here on black)
+    # a level change and the reload after death: HL2 shows LOADING in the middle of the screen, over the frozen last frame
     # a dark rounded panel, the white bold word in its middle (user's HL2 screenshot: 190 x 70 at 1080p)
     tw, th = 126, 47
     scale = 4
@@ -1131,7 +1168,7 @@ def loading_guis(base, mod):
                W('LDText', 'rect\t\t%g, %g, %s, %s' % (320 - tw * U / 2, 240 - 11 * U, u(tw), u(24)),
                  'text\t\t"LOADING"', 'font\t\t"%s"' % FONT_MENU, 'textscale\t%s' % ts(16), 'textalign\t1',
                  'forecolor\t' + WHITE, 'cstAnchor\t4', 'noevents\t1')]
-    open(os.path.join(out_dir, 'transition.gui'), 'w', encoding='latin1', newline='\n').write(desktop(loading))
+    open(os.path.join(out_dir, 'transition.gui'), 'w', encoding='latin1', newline='\n').write(desktop(loading, back='0, 0, 0, 0'))     # the engine draws the level's last frame under it (Session.cpp)
     print('loading guis:', len(maps) + 2)
 
 
@@ -1183,7 +1220,7 @@ def main(base, game_dir, mod):
         f.write('// D3HL2: the campaign as HL2 chapters, built by tools/build_menu.py (g_hl2Chapters, New Game)\n'
                 'entityDef hl2_chapters {\n' + ''.join('\t"chapter%d"\t"game/%s"\t\t// %s\n' % (i, m, t)
                                                         for i, (m, t) in enumerate(CHAPTERS, start=1)) +
-                chapter_loadouts() + '}\n')
+                chapter_loadouts(base) + '}\n')
     gui = gui_text()
     with open(os.path.join(mod, 'guis', 'mainmenu.gui'), 'w', encoding='latin1', newline='\n') as f:
         f.write(gui)
