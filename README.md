@@ -7,7 +7,7 @@
 
 Doom 3 played with Half-Life 2's weapons, HUD, suit, menus and game feel. An unofficial fan project.
 
-No file of either game is in this repository or in the installer. The installer reads your own copies of both
+No file of either game is in this repository or in the installer. The installer reads your own copies of the source
 games and builds the mod on your computer. The one exception is Gordon Freeman's body, a community model shipped in
 `thirdparty/freeman` with its authors' credits (see below).
 
@@ -19,6 +19,7 @@ games and builds the mod on your computer. The one exception is Gordon Freeman's
 | Game | Exact version |
 |---|---|
 | **Doom 3** | The original 2004 game, patch **1.3.1** (`base\pak000.pk4` to `pak008.pk4`). **DOOM 3: BFG Edition and DOOM 3 (2019) do not work.** |
+| **Half-Life 2 Deathmatch** | Current Steam version (not `steam_legacy`). Required for third-person player animations and weapon mounts. |
 | **Half-Life 2** | Steam, beta branch **`steam_legacy`**. The current Steam version (20th Anniversary Update) is not supported. |
 
 To switch Half-Life 2 to the right branch: Steam, Half-Life 2, Properties, Betas, choose `steam_legacy`, then let it update.
@@ -28,11 +29,11 @@ Windows 10 or 11, 64-bit, and about 1.8 GB of disk space. The install folder hol
 ## Install
 
 1. Download `HalfDoom3-Setup.exe` from Releases.
-2. Run it and check the Doom 3 and Half-Life 2 folders.
+2. Run it and check the Doom 3, Half-Life 2 and Half-Life 2 Deathmatch folders.
 3. Choose an install folder and press **Install**. It takes about a minute.
 4. Press **Play**, or start `HalfDoom3.exe` in that folder or the desktop shortcut.
 
-Both games are only read. The install folder is complete: Doom 3's data is copied into it, so you can move it anywhere.
+All source games are only read. The install folder is complete: Doom 3's data is copied into it, so you can move it anywhere.
 Saves, settings and logs are in the `userdata` folder inside it and move along with it. Keep it somewhere you can write to,
 not `Program Files`. To uninstall, delete the install folder; this removes your saves too.
 
@@ -40,7 +41,7 @@ Windows SmartScreen may warn about the installer because it is not signed.
 
 ## Status
 
-**Version 0.8.4 beta.** Playable, not finished. See [Issues](../../issues) for what is missing or wrong.
+**Version 0.8.5 beta.** Playable, not finished. See [Issues](../../issues) for what is missing or wrong.
 
 - All HL2 weapons with their alternate fire, including the gravity gun, on HL2's models, sounds and numbers;
   the gravity gun pulls Doom's pickups in as physics objects and throws monster shots back; from Hell on it is
@@ -51,7 +52,8 @@ Windows SmartScreen may warn about the installer because it is not signed.
 - HL2's movement, with a setting to switch back to Doom's
 - HL2's HEV arms as a model on Doom's fists, PDA and Soul Cube animations; Doom's arms and fists until the suit, crowbar with it
 - Gordon Freeman instead of Doom's marine in the cutscenes and in mirrors: in a lab coat on Mars City before the
-  suit, in the HEV after it, holding HL2's weapons
+  suit, in the HEV after it, holding HL2's weapons; gameplay uses native HL2DM animations and mounts,
+  while Doom campaign cinematic rigs and fist animations remain separate
 - PDA redrawn in the look of the old Steam client
 - Fullscreen, windowed and borderless window display modes
 - Credits in the main menu
@@ -60,6 +62,7 @@ Windows SmartScreen may warn about the installer because it is not signed.
 
 Doom's monsters, levels and story are unchanged, and weapon balance against them is not tuned.
 
+Version 0.8.5 uses save format 5; saves from 0.8.4 are incompatible.
 Saves don't carry over between versions that change the save format: older saves are listed in red and don't load.
 
 ## Build from source
@@ -88,7 +91,7 @@ The code is under the **GNU GPL v3 with id Software's additional terms**: see [L
 [engine/README.md](engine/README.md).
 
 Doom 3 is a trademark of id Software / ZeniMax. Half-Life 2 is a trademark of Valve. This project is not affiliated with or
-endorsed by id Software, ZeniMax, Bethesda or Valve. You must own both games.
+endorsed by id Software, ZeniMax, Bethesda or Valve. You must own the source games.
 
 Gordon Freeman's model: [Enhanced Survivor Gordon Freeman](https://steamcommunity.com/sharedfiles/filedetails/?id=155216268)
 by Sirgibsalot, with the addon's own credits: Valve and Taito (base model and textures), Gordon Freakman (rebuilt

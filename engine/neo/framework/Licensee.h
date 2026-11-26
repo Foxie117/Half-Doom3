@@ -98,7 +98,7 @@ If you have questions concerning this license or the applicable additional terms
 
 // D3HL2: the name saves carry. Add 1 whenever a change breaks old saves (any change of a gui or of a saved field): saves
 // with another name are listed in red in Load Game and don't load
-#define D3HL2_SAVE_NAME					"Half Doom 3 save 4"
+#define D3HL2_SAVE_NAME					"Half Doom 3 save 5"
 
 // <= Doom v1.1: 1. no DS_VERSION token ( default )
 // Doom v1.2: 2

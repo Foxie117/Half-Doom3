@@ -15,7 +15,7 @@ Two skeletons:
           separate model (def_head) with a face Gordon has none of (he never talks): his head stays in the body on
           neckcontrol / headcontrol, and the def_head goes. Doom's hand there has a thumb, an index and one chain for
           three fingers, rough and curled at rest: Gordon's fingers on them came out as a claw (user 2026-11-16, three
-          times), so his hand keeps its own relaxed shape on the hand joint.
+          times). Preserve the individual knuckle positions and blend the cinematic fingers with those chains.
   mocap   models/md5/characters/player/mocap/{player,wepplayer,mgplayer}.md5mesh, every later map (the HEV): head in
           the body, five fingers, the forearm in two (loarm, wrist: HL2's Ulna).
 
@@ -137,10 +137,37 @@ def mocap_target():
                   alias={B + s + '_Wrist': B + s + '_Ulna' for s in 'LR'})
 
 
-def build(text_hl2, text_doom, target, keep_doom=True, weapons=False):
-    """weapons: the HL2 weapons are in text_hl2 (add_weapons): Doom's go"""
+def player_target():
+    target = npc_target()
+    for side in 'LR':
+        for digit in '01234':
+            chain = {'0': 'thumb', '1': 'index'}.get(digit, 'fings')
+            for segment, suffix in enumerate(('', '1', '2'), 1):
+                joint = side + chain + str(segment)
+                if joint == 'Lthumb1':
+                    joint = 'lthumb1'
+                bone = B + side + '_Finger' + digit + suffix
+                target.mapping[bone] = joint
+                if segment < 3:
+                    next_bone = B + side + '_Finger' + digit + str(segment)
+                    target.along[bone] = ((bone, next_bone), None)
+                else:
+                    previous = B + side + '_Finger' + digit + '1'
+                    target.along[bone] = ((previous, bone), 'parent')
+    return target
+
+
+def build(text_hl2, text_doom, target, keep_doom=True, weapons=False, npc_cinematic=False, reference=None):
+    """Retarget Gordon's skin weights; omit embedded Doom guns when replacing them with HL2 geometry."""
     hl2, hl2_order = arms.parse(text_hl2)
     doom, doom_order = arms.parse(text_doom)
+    if reference:
+        # mgplayer and revintro_player2 were exported in the first frame of their
+        # cinematics. Their joint-local skinning space is shared with player.
+        # Keep this mesh's indices and hierarchy; fit the body in the neutral pose.
+        for name, joint in doom.items():
+            if name in reference:
+                joint.update(pos=reference[name]['pos'], rot=reference[name]['rot'])
     mapping = target.mapping
     missing = sorted(v for v in mapping.values() if v not in doom)
     assert not missing, (target.name, missing)
@@ -208,7 +235,19 @@ def build(text_hl2, text_doom, target, keep_doom=True, weapons=False):
 
     def place(bone, local):
         """a weight's place on Doom's skeleton at rest, in the model"""
-        if re.search(r'(Pelvis|Spine|Clavicle)', bone):
+        finger = re.fullmatch(r'ValveBiped\.Bip01_([LR])_Finger([0-4])([12]?)', bone)
+        if finger and bone in mapping:
+            side, digit, segment = finger.groups()
+            # Keep Gordon's individual knuckle spacing while the shared Doom
+            # chain curls the middle, ring and little fingers.
+            hand = B + side + '_Hand'
+            reference_digit = digit if digit in '01' else '2'
+            reference = B + side + '_Finger' + reference_digit + segment
+            # A shared chain needs one coherent bone frame for all three digits.
+            # Mixing the wrist frame for the knuckle offset with a different
+            # per-digit frame for its vertices shears the curled fingers.
+            w = dpos(mapping[bone]) + xforms[reference] @ (hpos(bone) + local - hpos(reference))
+        elif re.search(r'(Pelvis|Spine|Clavicle)', bone):
             w = dpos(mapping[B + 'Pelvis']) + torso @ (hpos(bone) + local - hpos(B + 'Pelvis'))
         elif re.search(r'(Neck1|Head1)$', bone):
             # neck and head at Gordon's own height over his torso: the mocap marine's head joint sits 4 units over his
@@ -216,6 +255,10 @@ def build(text_hl2, text_doom, target, keep_doom=True, weapons=False):
             # about Doom's joints. Over the shoulders at his own neck's length, not squeezed with the torso: the player's
             # and Mars City's skeleton has a short torso (0.86 of his), and the head sank into the collar in the mirror
             w = top + turn @ (hpos(bone) - hpos(B + 'Spine4')) + xforms[bone] @ local
+            if npc_cinematic:
+                # The coat collar sits below the HEV collar. Keep the base of the
+                # neck inside it when headcontrol tilts the chin upwards.
+                w -= turn @ UP * 1.25
         else:
             w = dpos(mapping[bone]) + xforms[bone] @ local
         if re.search(r'(Pelvis|Spine|Thigh)', bone):
@@ -245,7 +288,18 @@ def build(text_hl2, text_doom, target, keep_doom=True, weapons=False):
                 model = hpos(src) + hl2[src]['rot'] @ offset
                 local = model - hpos(bone)
                 d = doom[mapping[bone]]
-                ws.append((d['index'], bias, d['rot'].T @ (place(bone, local) - d['pos'])))
+                pos = place(bone, local)
+                finger = re.fullmatch(r'ValveBiped\.Bip01_([LR])_Finger([0-4])([12]?)', src) if npc_cinematic else None
+                if finger:
+                    side, digit, segment = finger.groups()
+                    chain = {'0': 'thumb', '1': 'index'}.get(digit, 'fings')
+                    name = side + chain + str(1 + int(segment or 0))
+                    finger_joint = doom['lthumb1' if name == 'Lthumb1' else name]
+                    # Keep the individual finger positions in Gordon's relaxed hand.
+                    # Doom drives the last three digits with a single animation chain.
+                    ws.append((finger_joint['index'], bias * 0.5, finger_joint['rot'].T @ (pos - finger_joint['pos'])))
+                    bias *= 0.5
+                ws.append((d['index'], bias, d['rot'].T @ (pos - d['pos'])))
             out_verts.append((s, t, len(out_weights), len(ws)))
             out_weights += ws
         lines = ['mesh {', '\tshader "%s"' % shader, '', '\tnumverts %d' % len(out_verts)]
@@ -273,7 +327,8 @@ def build(text_hl2, text_doom, target, keep_doom=True, weapons=False):
 # them come before the suit (the security armory, idPlayer::HL2GiveSuit), so Gordon in the scientist's clothes
 NPC_DEFS = {'def/map_marscity.def': 'scientist'}
 MOCAP = 'models/md5/characters/player/mocap/'
-MOCAP_MESHES = ('player', 'wepplayer', 'mgplayer')
+MOCAP_FILES = {name: MOCAP + name + '.md5mesh' for name in ('player', 'wepplayer', 'mgplayer')}
+MOCAP_FILES['revintro_player2'] = 'models/md5/cinematics/revenant/revintro_player2.md5mesh'
 
 
 def write_def(mod, rel, text):
@@ -318,13 +373,16 @@ def patch_mocap_defs(base, mod):
     names = set()
     for p in sorted(glob.glob(os.path.join(base, 'pak*.pk4'))):
         names |= {n for n in zipfile.ZipFile(p).namelist() if n.startswith('def/') and n.endswith('.def')}
-    pat = re.compile(r'^(\s*mesh\s+)%s(%s)\.md5mesh' % (re.escape(MOCAP), '|'.join(MOCAP_MESHES)), re.M)
+    sources = {path: name for name, path in MOCAP_FILES.items()}
+    pat = re.compile(r'^(\s*mesh\s+)(%s)\b' % '|'.join(map(re.escape, sources)), re.M)
     for rel in sorted(names):
         if rel in NPC_DEFS:
             continue
         text = arms.newest(base, rel)
-        text, n = pat.subn(lambda m: '%s%s/freeman_%s.md5mesh' % (m.group(1), OUT, m.group(2)), text)
+        text, n = pat.subn(lambda m: '%s%s/freeman_%s.md5mesh' % (m.group(1), OUT, sources[m.group(2)]), text)
         if n:
+            for gun, src in CIN_ATTACHMENTS.items():
+                text = text.replace(src + '.md5mesh', OUT + '/attached_' + gun + '.md5mesh')
             write_def(mod, rel, text)
             print(rel, 'mocap meshes', n)
 
@@ -360,8 +418,12 @@ def patch_player(mod):
                           block.group(0), count=1)
         assert n == 1, 'player head'
         text = text[:block.start()] + body + text[block.end():]
-        with open(path, 'w', encoding='latin1', newline='') as f:
-            f.write(text)
+    # The .357 occupies Doom's BFG slot but needs the two hands together on a pistol.
+    pistol = dict(re.findall(r'^\s*anim pistol_(\w+)[ \t]+([^\n]+)', text, re.M))
+    for action, src in [('idle', 'idle'), ('aim', 'aim'), ('startfire', 'fire1'), ('fire', 'fire1'), ('reload', 'reload')]:
+        text = re.sub(r'^(\s*anim bfg_' + action + r'[ \t]+)[^\n]+', lambda m: m[1] + pistol[src], text, flags=re.M)
+    with open(path, 'w', encoding='latin1', newline='') as f:
+        f.write(text)
     os.makedirs(os.path.join(mod, 'skins'), exist_ok=True)
     with open(os.path.join(mod, 'skins', 'hl2_freeman.skin'), 'w', newline='\n') as f:
         f.write("// D3HL2: the player's Gordon in the HEV or in the scientist's clothes (tools/build_freeman_body.py)\n")
@@ -374,7 +436,9 @@ def patch_player(mod):
 # HL2 model (port_viewmodels.py PROPS: models/md5/hl2/<w>/<w>.md5mesh, materials models/hl2/<w>/...). Doom's skins
 # choose the weapon per scene by hiding the others' materials: patch_skins() hides the HL2 ones with them
 WEAPONS = {'models/weapons/pistol/pistol': 'w_pistol', 'models/weapons/shotgun/w_shotgun2': 'w_shotgun',
-           'models/weapons/machinegun/machinegun': 'w_smg1'}
+           'models/weapons/machinegun/machinegun': 'w_smg1', 'models/weapons/machinegun/w_machinegun': 'w_smg1'}
+CIN_ATTACHMENTS = {'pistol': 'models/md5/weapons/pistol_world/worldpistol',
+                   'machinegun': 'models/md5/weapons/machinegun_world/worldmachinegun'}
 DOOM_WEAPON_PARTS = ('models/weapons/pistol/pistol_clip', 'models/weapons/machinegun/m_gui')
 HAND = B + 'R_Hand'
 
@@ -384,31 +448,48 @@ def weapon_materials(mod, w):
     return sorted(set(re.findall(r'shader "([^"]+)"', text)))
 
 
-ATT_RH = 'ValveBiped.Anim_Attachment_RH'
-# the player's world weapons (his hand in mirrors, his shadow): Doom's weapon def -> (HL2 world model, Doom's joint the
-# world model is bound to). build_weapon_defs.py made the Doom slots these HL2 weapons
-WORLD = {'pistol': ('w_pistol', 'PISTOL_ATTACHER'), 'handgrenade': ('w_grenade', 'NADE_ATTACHER'),
-         'shotgun': ('w_shotgun', 'SHOTGUN_ATTACHER'), 'machinegun': ('w_smg1', 'MGATTACHER'),
-         'chaingun': ('w_irifle', 'CHAINGUN_ATTACHER'), 'bfg': ('w_357', 'BFG_ATTACHER'),
-         'plasmagun': ('w_crossbow', 'pgATTACHER'), 'rocketlauncher': ('w_rocket_launcher', 'RL_ATTACHER'),
-         'chainsaw': ('w_physics', 'CHAINSAW_ATTACHER'), 'hl2_superphyscannon': ('w_physics', 'CHAINSAW_ATTACHER')}
+# Doom weapon slot to Source world model for the player's reflection and shadow.
+WORLD = {'fists': 'w_crowbar', 'pistol': 'w_pistol', 'handgrenade': 'w_grenade', 'shotgun': 'w_shotgun',
+         'machinegun': 'w_smg1', 'chaingun': 'w_irifle', 'bfg': 'w_357', 'plasmagun': 'w_crossbow',
+         'rocketlauncher': 'w_rocket_launcher', 'chainsaw': 'w_physics', 'hl2_superphyscannon': 'w_physics'}
+# Names of the world meshes and model declarations stored in 0.8.4 saves.
+WORLD_MODEL_SUFFIX = {
+    'w_pistol': 'pistol_attacher', 'w_grenade': 'nade_attacher', 'w_shotgun': 'shotgun_attacher',
+    'w_smg1': 'mgattacher', 'w_irifle': 'chaingun_attacher', 'w_357': 'bfg_attacher',
+    'w_crossbow': 'pgattacher', 'w_rocket_launcher': 'rl_attacher', 'w_physics': 'chainsaw_attacher',
+}
+# Grip centres and barrel/up axes in each converted Source world mesh. The
+# dropped .357, crossbow and gravity gun use different object axes and no hand bone.
+GRIPS = {
+    'w_pistol': ((0, -3, -3), (0, 1, 0), (0, 0, 1)),
+    'w_357': ((4, 3, 0), (-1, 0, 0), (0, -1, 0)),
+    'w_grenade': ((0, 0, 0), (1, 0, 0), (0, 0, 1)),
+    'w_shotgun': ((0, -14, -1), (0, 1, 0), (0, 0, 1)),
+    'w_smg1': ((-1, -7, -3), (0, 1, 0), (0, 0, 1)),
+    'w_irifle': ((0, -13, 0), (0, 1, 0), (0, 0, 1)),
+    'w_rocket_launcher': ((0, -12, -2.5), (0, 1, 0), (0, 0, 1)),
+    'w_crossbow': ((3, 0, -2), (-1, 0, 0), (0, 0, 1)),
+    'w_physics': ((1, 0, 0), (1, 0, 0), (0, 0, 1)),
+    'w_crowbar': ((13.5, 0, 0), (-1, 0, 0), (0, 0, 1)),
+}
+# Contact points on the pump, front grip or carry handle. Their offsets from the
+# trigger grip differ in height and depth, so they cannot stand in for a barrel axis.
+SUPPORT_GRIPS = {
+    'w_pistol': (0.3, -3, -4),
+    'w_357': (4, 3, 0),
+    'w_shotgun': (0, 2, -0.5),
+    'w_smg1': (-1, 1, -3.5),
+    'w_irifle': (0, -3, -3.5),
+    'w_crossbow': (-5, 0, -2.5),
+    'w_physics': (9, 8, 4),
+}
 POINTS = ('barrel', 'flash', 'eject')
 
 
-def weapon_in_hand(mod, w, gordon):
-    """the HL2 world model w in Gordon's right hand bone: [(shader, verts, tris, hand-local positions)] and its
-    barrel / flash / eject points, hand-local. A model with HL2's hand bone is bonemerged onto his hand; one without
-    (the 357, the crossbow, the gravity gun: HL2 never shows them in a character's hand) sits at his hand attachment"""
-    joints, _ = gordon
-    hand = joints[HAND]
-    text_w = open(os.path.join(mod, 'models', 'md5', 'hl2', w, w + '.md5mesh'), encoding='latin1').read()
+def weapon_geometry(mod, w, namespace='hl2'):
+    """Vertices and effect attachments in the converted world model's bind pose."""
+    text_w = open(os.path.join(mod, 'models', 'md5', namespace, w, w + '.md5mesh'), encoding='latin1').read()
     wj, worder = arms.parse(text_w)
-    if HAND in wj:
-        frame_pos, frame_rot = wj[HAND]['pos'], wj[HAND]['rot']
-        to_hand = lambda p: frame_rot.T @ (p - frame_pos)
-    else:
-        att = joints[ATT_RH]
-        to_hand = lambda p: hand['rot'].T @ (att['pos'] + att['rot'] @ p - hand['pos'])
     parts = []
     for block in arms.mesh_blocks(text_w):
         shader = re.search(r'shader "([^"]+)"', block.group(0)).group(1)
@@ -419,14 +500,14 @@ def weapon_in_hand(mod, w, gordon):
             for j, bias, off in weights[start:start + count]:
                 jj = wj[worder[j]]
                 p += bias * (jj['pos'] + jj['rot'] @ off)
-            local.append(to_hand(p))
+            local.append(p)
         parts.append((shader, verts, tris, local))
-    points = {n: to_hand(wj[n]['pos']) for n in POINTS if n in wj}
+    points = {n: wj[n]['pos'] for n in POINTS if n in wj}
     return parts, points
 
 
-def hand_blocks(parts, hand_index, points=None):
-    """md5 mesh blocks of parts on the hand joint alone; points as single-vertex meshes named __point_<name>"""
+def hand_blocks(parts, hand_index):
+    """MD5 mesh blocks rigidly weighted to one joint"""
     blocks = []
     for shader, verts, tris, local in parts:
         lines = ['mesh {', '\tshader "%s"' % shader, '', '\tnumverts %d' % len(verts)]
@@ -437,10 +518,6 @@ def hand_blocks(parts, hand_index, points=None):
         lines += ['\tweight %d %d 1 ( %.6f %.6f %.6f )' % (i, hand_index, *o) for i, o in enumerate(local)]
         lines.append('}')
         blocks.append('\n'.join(lines))
-    for name, p in (points or {}).items():
-        blocks.append('mesh {\n\tshader "__point_%s"\n\n\tnumverts 3\n%s\n\tnumtris 1\n\ttri 0 0 1 2\n\n\tnumweights 1\n'
-                      '\tweight 0 %d 1 ( %.6f %.6f %.6f )\n}' % (
-                          name, ''.join('\tvert %d ( 0 0 ) 0 1\n' % i for i in range(3)), hand_index, *p))
     return blocks
 
 
@@ -449,37 +526,19 @@ def with_blocks(text, blocks):
     return re.sub(r'numMeshes \d+', 'numMeshes %d' % n, text, count=1).rstrip('\n') + '\n\n' + '\n\n'.join(blocks) + '\n'
 
 
-def add_weapons(text_hl2, mod):
-    """Gordon's md5 (HL2 skeleton) with the cutscene marine's HL2 weapons in his right hand"""
-    gordon = arms.parse(text_hl2)
-    blocks = []
-    for w in WEAPONS.values():
-        parts, _ = weapon_in_hand(mod, w, gordon)
-        blocks += hand_blocks(parts, gordon[0][HAND]['index'])
-    return with_blocks(text_hl2, blocks)
-
-
-def player_anim(base, mod, doom):
-    """Doom's player animation <weapon>_idle (grenade_idle for the hand grenade), else idle, from the player's model"""
-    text = open(os.path.join(mod, 'def', 'player.def'), encoding='latin1').read()
-    block = re.search(r'model\s+model_sp_marine\s*\{(.*?)\n\}', text, re.S).group(1)
-    anims = dict(re.findall(r'anim\s+(\S+)\s+(\S+\.md5anim)', block))
-    name = {'handgrenade': 'grenade', 'hl2_superphyscannon': 'chainsaw'}.get(doom, doom) + '_idle'
-    return arms.newest(base, anims.get(name, anims['idle']))
-
-
 # Doom's weapon -> (its body joint in the cutscene mesh, a cutscene frame with it in the right hand). Over a held stretch
 # the joint keeps one place in the hand (spread 0 in magintro and the monorail crash)
 DOOM_GUN = {'models/weapons/pistol/pistol': ('PISTOL_pbody', 'models/md5/cinematics/hellhole/cyberdeath_player_a.md5anim', 8),
             'models/weapons/shotgun/w_shotgun2': ('SHOTGUN_sgbody', 'models/md5/cinematics/alphalabs1/magintro_player.md5anim', 84),
             'models/weapons/machinegun/machinegun': ('MGbody', 'models/md5/cinematics/monorail/crash_player.md5anim', 52)}
+DOOM_GUN['models/weapons/machinegun/w_machinegun'] = DOOM_GUN['models/weapons/machinegun/machinegun']
 
 
 def gun_axes(points, grip, muzzle=None):
     """a gun's frame from its vertices: x along the barrel (the long axis, towards the muzzle: the end away from the
     grip), z up (away from the grip, which sits under the barrel), y = z x x; origin at the grip"""
     c = points.mean(0)
-    _, _, vt = np.linalg.svd(points - c)
+    _, _, vt = np.linalg.svd(points - c, full_matrices=False)
     x = vt[0]
     ahead = (muzzle - grip) if muzzle is not None else (c - grip)
     if np.dot(x, ahead) < 0:
@@ -509,28 +568,18 @@ def doom_gun_blocks(base, mod, text_doom):
             gi = joints[gun_joint]['index']
             pts += [off for j, bias, off in weights if j == gi and bias > 0.99]
         pts = np.array(pts)
+        if not len(pts):
+            continue
         pose = {n: (p, r) for n, _, p, r in md5_pose.anim_frame(arms.newest(base, anim), frame)}
         gp, gr = pose[gun_joint]
         hand_in_gun = gr.T @ (pose['Rhand'][0] - gp)
         doom_frame = gun_axes(pts, hand_in_gun)
-        # HL2's gun in its model, its grip the hand bone, its muzzle the barrel attachment
-        text_w = open(os.path.join(mod, 'models', 'md5', 'hl2', w, w + '.md5mesh'), encoding='latin1').read()
-        wj, worder = arms.parse(text_w)
-        parts = []
-        for block in arms.mesh_blocks(text_w):
-            shader = re.search(r'shader "([^"]+)"', block.group(0)).group(1)
-            verts, tris, weights = arms.parse_mesh(block.group(0))
-            ps = []
-            for s, t, start, count in verts:
-                p = np.zeros(3)
-                for j, bias, off in weights[start:start + count]:
-                    jj = wj[worder[j]]
-                    p += bias * (jj['pos'] + jj['rot'] @ off)
-                ps.append(p)
-            parts.append((shader, verts, tris, np.array(ps)))
-        allp = np.concatenate([p for *_, p in parts])
-        grip = wj[HAND]['pos'] if HAND in wj else allp.mean(0)
-        hl2_frame = gun_axes(allp, grip, wj['barrel']['pos'] if 'barrel' in wj else None)
+        parts, points = weapon_geometry(mod, w)
+        model_path = os.path.join(mod, 'models', 'md5', 'hl2', w, w + '.md5mesh')
+        with open(model_path, encoding='latin1') as model:
+            source_joints, _ = arms.parse(model.read())
+        grip = source_joints[HAND]['pos']
+        hl2_frame = gun_axes(np.concatenate([ps for _, _, _, ps in parts]), grip, points.get('barrel'))
         to_doom = doom_frame @ hl2_frame.T
         for shader, verts, tris, ps in parts:
             local = [hand_in_gun + to_doom @ (p - grip) for p in ps]
@@ -538,54 +587,124 @@ def doom_gun_blocks(base, mod, text_doom):
     return blocks
 
 
-def world_models(base, mod, hev_text, npc):
+def cinematic_attachments(base, mod):
+    """Fit the Source gun to the original attachment's idle pose. Keep the animated entity,
+    mount joint and offsets used by the Underground and EnPro scenes."""
+    for gun, path in CIN_ATTACHMENTS.items():
+        mesh = arms.newest(base, path + '.md5mesh')
+        anim = arms.newest(base, os.path.dirname(path) + '/' + gun + '_idle.md5anim')
+        pose = md5_pose.anim_frame(anim, 0)
+        by_name = {n: (p, r) for n, _, p, r in pose}
+        body = 'pbody' if gun == 'pistol' else 'body'
+        body_pos, body_rot = by_name[body]
+        w = 'w_pistol' if gun == 'pistol' else 'w_smg1'
+        parts, points = weapon_geometry(mod, w)
+        _, forward, up = GRIPS[w]
+        source_axes = arms.frame(np.array(forward), np.array(up))
+        # In these weapon idles the barrel runs along +X and the top sight is on +Y.
+        target_axes = arms.frame(np.array([1, 0, 0]), np.array([0, 1, 0]))
+        rotation = target_axes @ source_axes.T
+        blocks = []
+        joint_index = arms.parse(mesh)[0][body]['index']
+        for shader, verts, tris, ps in parts:
+            local = [body_rot.T @ (rotation @ (p - points['barrel']) + by_name['barrel'][0] - body_pos) for p in ps]
+            blocks += hand_blocks([(shader, verts, tris, local)], joint_index)
+        header = re.sub(r'numMeshes\s+\d+', 'numMeshes 0', mesh.split('mesh {', 1)[0])
+        with open(os.path.join(mod, OUT, 'attached_' + gun + '.md5mesh'), 'w', newline='\n') as f:
+            f.write(with_blocks(header, blocks))
+
+
+def world_models(base, mod, npc):
     """models/md5/hl2/freeman/world_<w>.md5mesh: the HL2 weapon as it sits in Gordon's hand on Doom's player skeleton,
     in the frame of the joint Doom binds the world weapon to (origin), with barrel / flash / eject joints; an idle
     anim of its rest. The mod's weapon defs (build_weapon_defs.py) take them as model_world"""
-    text_sp = arms.newest(base, PLAYER_MESH)
-    gordon = arms.parse(hev_text)
+    player_def = open(os.path.join(mod, 'def', 'player.def'), encoding='latin1').read()
+    source_body = open(os.path.join(mod, OUT, 'freeman_hev.md5mesh'), encoding='latin1').read()
+    source_joints, _ = arms.parse(source_body)
+    skeleton = re.sub(r'numMeshes\s+\d+', 'numMeshes 0', source_body.split('mesh {', 1)[0])
+    target_body = arms.newest(base, PLAYER_MESH)
     done = {}
-    decls = ['// D3HL2: the player\'s HL2 world weapons, in Gordon\'s hand (tools/build_freeman_body.py)\n']
-    for doom, (w, attacher) in sorted(WORLD.items()):
-        key = (w, attacher)
-        if key not in done:
-            parts, points = weapon_in_hand(mod, w, gordon)
-            text, _, _ = build(with_blocks(hev_text, hand_blocks(parts, gordon[0][HAND]['index'], points)), text_sp, npc,
-                               keep_doom=False)
-            # placed in a frame of Doom's own idle of that weapon: the attacher joints sit anywhere at rest (some at the
-            # model's origin) and the weapon's animations turn them; the bind frame put the guns 5-16 units out of the
-            # hand and out of the mirror. The weapon follows Gordon's right hand (Doom's rocket launcher is on the left)
-            _, order = arms.parse(text)
-            joints = {n: {'pos': p, 'rot': r} for n, _, p, r in md5_pose.anim_frame(player_anim(base, mod, doom), 0)}
-            a = joints[attacher]
-            meshes, pts = [], {}
-            for block in arms.mesh_blocks(text):
-                shader = re.search(r'shader "([^"]+)"', block.group(0)).group(1)
-                if not (shader.startswith('__point_') or shader in [p[0] for p in parts]):
-                    continue
-                verts, tris, weights = arms.parse_mesh(block.group(0))
-                local = []
-                for s, t, start, count in verts:
-                    p = np.zeros(3)
-                    for j, bias, off in weights[start:start + count]:
-                        jj = joints[order[j]]
-                        p += bias * (jj['pos'] + jj['rot'] @ off)
-                    local.append(a['rot'].T @ (p - a['pos']))
-                if shader.startswith('__point_'):
-                    pts[shader[len('__point_'):]] = local[0]
-                    continue
-                lines = ['mesh {', '\tshader "%s"' % shader, '', '\tnumverts %d' % len(verts)]
-                lines += ['\tvert %d ( %.6f %.6f ) %d 1' % (i, s, t, i) for i, (s, t, _, _) in enumerate(verts)]
-                lines += ['', '\tnumtris %d' % len(tris)]
-                lines += ['\ttri %d %d %d %d' % (i, *tr) for i, tr in enumerate(tris)]
-                lines += ['', '\tnumweights %d' % len(local)]
-                lines += ['\tweight %d 0 1 ( %.6f %.6f %.6f )' % (i, *o) for i, o in enumerate(local)]
-                lines.append('}')
-                meshes.append('\n'.join(lines))
+    mounts = {}
+    decls = ["// D3HL2: Gordon's hand-held world weapons (tools/build_freeman_body.py)\n"]
+    for doom, w in sorted(WORLD.items()):
+        side = 'L' if w == 'w_rocket_launcher' else 'R'
+        attacher = npc.mapping[B + side + '_Hand']
+        if w not in done:
+            parts, points = weapon_geometry(mod, w)
+            # Use the centre clip of the down/centre/up blend to fit the grip to
+            # the palm. Export in wrist space so the fit holds as the player aims.
+            prefix = {'bfg': 'pistol', 'hl2_superphyscannon': 'chainsaw'}.get(doom, doom)
+            line = re.search(r'^\s*anim ' + prefix + r'_idle[ \t]+([^\n]+)', player_def, re.M)
+            clips = re.findall(r'([^\s,]+\.md5anim)', line[1])
+            reference_clip = re.sub(r'models/md5/hl2/freeman/grips/[^/]+/', '', clips[len(clips) // 2])
+            pose = {n: (p, r) for n, _, p, r in md5_pose.anim_frame(arms.newest(base, reference_clip), 0)}
+            wrist, wrist_rot = pose[attacher]
+            palm = sum(pose[side + finger + segment][0]
+                       for finger in ('index', 'fings') for segment in ('1', '3')) / 4
+            grip, forward, up = GRIPS[w]
+            direction = np.array([1., 0., 0.])
+            if w == 'w_crowbar':
+                # The shaft passes across the curled fist, from the little
+                # finger towards the index, rather than along the fingers.
+                direction = pose['Rindex1'][0] - pose['Rfings1'][0]
+            source_direction = np.array(forward)
+            if w in SUPPORT_GRIPS and w not in ('w_pistol', 'w_357'):
+                support = sum(pose['L' + finger + segment][0]
+                              for finger in ('index', 'fings') for segment in ('1', '3')) / 4
+                direction = support - palm
+                source_direction = np.array(SUPPORT_GRIPS[w]) - grip
+            elif w == 'w_rocket_launcher':
+                # The stock launcher animation carries the tube beside the head,
+                # with the left hand underneath and the right hand beside the tube.
+                palm += np.array([0., -2., 0.])
+            rotation = arms.frame(direction, UP) @ arms.frame(source_direction, np.array(up)).T
+            def mounted(point):
+                return wrist_rot.T @ (palm - wrist + rotation @ (point - grip))
+            # Preserve the native Source hand socket where one exists. Its wrist
+            # offset is authored together with the model's grip.
+            weapon_path = os.path.join(mod, 'models', 'md5', 'hl2', w, w + '.md5mesh')
+            native, _ = arms.parse(open(weapon_path, encoding='latin1').read())
+            native_mount = None
+            if HAND in native and w not in ('w_rocket_launcher', 'w_crowbar'):
+                source_hand = source_joints[HAND]
+                hand_local_parts = [
+                    (shader, verts, tris, [native[HAND]['rot'].T @ (p - native[HAND]['pos']) for p in ps])
+                    for shader, verts, tris, ps in parts
+                ]
+                fitted, _, _ = build(with_blocks(skeleton, hand_blocks(hand_local_parts, source_hand['index'])),
+                                     target_body, npc, keep_doom=False)
+                native_mount = [arms.parse_mesh(block[0])[2] for block in arms.mesh_blocks(fitted)]
+            pts = {name: mounted(point) for name, point in points.items()}
+            if native_mount is not None:
+                raw_vertices = np.asarray(parts[0][3])
+                fitted_vertices = np.asarray([offset for _, _, offset in native_mount[0]])
+                transform = np.linalg.lstsq(np.column_stack((raw_vertices, np.ones(len(raw_vertices)))),
+                                           fitted_vertices, rcond=None)[0]
+                pts = {name: np.append(point, 1) @ transform for name, point in points.items()}
+            if w in SUPPORT_GRIPS:
+                support_point = np.array(SUPPORT_GRIPS[w])
+                contact = mounted(support_point)
+                if native_mount is not None:
+                    contact = np.append(support_point, 1) @ transform
+                mounts[doom] = (contact, attacher)
+            if w == 'w_crowbar':
+                axis = mounted(np.array(grip) + np.array(forward)) - mounted(np.array(grip))
+                mounts[doom] = (arms.normal(axis), attacher)
+            elif w == 'w_rocket_launcher':
+                # Its reload keeps the tube on the support hand; the source
+                # viewmodel supplies the lowering/return motion.
+                mounts[doom] = (np.zeros(3), attacher)
+            meshes = []
+            for part_index, (shader, verts, tris, ps) in enumerate(parts):
+                local = [mounted(point) for point in ps]
+                if native_mount is not None:
+                    local = [offset for _, _, offset in native_mount[part_index]]
+                meshes.extend(hand_blocks([(shader, verts, tris, local)], 0))
             names = ['origin'] + [n for n in POINTS if n in pts]
             jl = ['\t"origin"\t-1 ( 0 0 0 ) ( 0 0 0 )'] + ['\t"%s"\t0 ( %.6f %.6f %.6f ) ( 0 0 0 )' % (n, *pts[n])
                                                             for n in names[1:]]
-            stem = 'world_%s_%s' % (w, attacher.lower())
+            suffix = WORLD_MODEL_SUFFIX.get(w, attacher.lower())
+            stem = 'world_%s_%s' % (w, suffix)
             with open(os.path.join(mod, OUT, stem + '.md5mesh'), 'w', encoding='latin1', newline='\n') as f:
                 f.write('MD5Version 10\ncommandline "build_freeman_body.py"\n\nnumJoints %d\nnumMeshes %d\n\njoints {\n%s\n}\n\n%s\n'
                         % (len(names), len(meshes), '\n'.join(jl), '\n\n'.join(meshes)))
@@ -598,19 +717,26 @@ def world_models(base, mod, hev_text, npc):
                             len(names), ''.join('\t"%s"\t%d 0 0\n' % (n, -1 if n == 'origin' else 0) for n in names),
                             base_lines))
             decls.append('model worldmodel_hl2_%s_%s {\n\tmesh\t%s/%s.md5mesh\n\tanim idle\t%s/%s.md5anim\n}\n' % (
-                w, attacher.lower(), OUT, stem, OUT, stem))
-            done[key] = 'worldmodel_hl2_%s_%s' % (w, attacher.lower())
+                w, suffix, OUT, stem, OUT, stem))
+            done[w] = 'worldmodel_hl2_%s_%s' % (w, suffix)
             print(stem, len(meshes), 'meshes, joints', names)
         path = os.path.join(mod, 'def', 'weapon_%s.def' % doom)
         if not os.path.exists(path):
             continue
         text = open(path, encoding='latin1').read()
-        text, n = re.subn(r'("model_world"\s+)"[^"]*"', lambda m: '%s"%s"' % (m.group(1), done[key]), text, count=1)
-        if n:
-            with open(path, 'w', encoding='latin1', newline='') as f:
-                f.write(text)
+        for field, value in (('model_world', done[w]), ('joint_attach', attacher)):
+            pattern = r'("%s"\s+)"[^"]*"' % field
+            text, count = re.subn(pattern, lambda m: m[1] + '"' + value + '"', text, count=1)
+            if not count:
+                text, count = re.subn(r'(entityDef\s+weapon_%s\s*\{)' % doom,
+                                      lambda m: m[1] + '\n\t"%s" "%s"' % (field, value), text, count=1)
+                assert count == 1, path
+        with open(path, 'w', encoding='latin1', newline='') as f:
+            f.write(text)
     with open(os.path.join(mod, 'def', 'hl2_world_weapons.def'), 'w', newline='\n') as f:
         f.write('\n'.join(decls))
+    import build_player_grips
+    build_player_grips.main(base, mod, mounts)
 
 
 def patch_skins(base, mod):
@@ -621,7 +747,8 @@ def patch_skins(base, mod):
     names = set()
     for p in sorted(glob.glob(os.path.join(base, 'pak*.pk4'))):
         names |= {n for n in zipfile.ZipFile(p).namelist() if n.startswith('skins/') and n.endswith('.skin')}
-    mats = {doom: weapon_materials(mod, w) for doom, w in WEAPONS.items()}
+    mats = {doom: weapon_materials(mod, w) for doom, w in WEAPONS.items()
+            if doom != 'models/weapons/machinegun/w_machinegun'}  # only used by the unskinned Revenant cutscene mesh
     for rel in sorted(names):
         text = arms.newest(base, rel)
         count = 0
@@ -645,7 +772,7 @@ def patch_skins(base, mod):
             print(rel, 'weapon lines', count)
 
 
-def main(base, mod):
+def main(base, mod, include_player=False):
     def hl2_text(variant):
         src = os.path.join(mod, OUT, 'freeman_%s.md5mesh' % variant)
         return open(src, encoding='latin1').read().replace('\r\n', '\n')
@@ -653,35 +780,43 @@ def main(base, mod):
     npc = npc_target()
     text_doom = arms.newest(base, 'models/md5/chars/tshirt.md5mesh')
     for v in ('hev', 'scientist'):
-        text, thick, _ = build(hl2_text(v), text_doom, npc, keep_doom=False)
+        text, thick, _ = build(hl2_text(v), text_doom, npc, keep_doom=False, npc_cinematic=True)
         with open(os.path.join(mod, OUT, 'freeman_cin_%s.md5mesh' % v), 'w', encoding='latin1', newline='\n') as f:
             f.write(text)
         print('freeman_cin_%s: scale across %.3f' % (v, thick))
     mocap = mocap_target()
-    for m in MOCAP_MESHES:
-        text_doom = arms.newest(base, MOCAP + m + '.md5mesh')
+    neutral, _ = arms.parse(arms.newest(base, MOCAP_FILES['player']))
+    for m, path in MOCAP_FILES.items():
+        text_doom = arms.newest(base, path)
         has = any(w in text_doom for w in WEAPONS)
-        text, thick, kept = build(hl2_text('hev'), text_doom, mocap, weapons=has)
+        text, thick, kept = build(hl2_text('hev'), text_doom, mocap, weapons=has, reference=neutral)
         if has:
             text = with_blocks(text, doom_gun_blocks(base, mod, text_doom))
         with open(os.path.join(mod, OUT, 'freeman_%s.md5mesh' % m), 'w', encoding='latin1', newline='\n') as f:
             f.write(text)
         print('freeman_%s: scale across %.3f, %d of Doom\'s meshes kept' % (m, thick, kept))
-    text_sp = arms.newest(base, PLAYER_MESH)
-    hev, _, _ = build(hl2_text('hev'), text_sp, npc, keep_doom=False)
-    sci, _, _ = build(hl2_text('scientist'), text_sp, npc, keep_doom=False)
-    text, extra = merge_meshes(hev, sci)
-    with open(os.path.join(mod, OUT, 'freeman_sp.md5mesh'), 'w', encoding='latin1', newline='\n') as f:
-        f.write(text)
-    print("freeman_sp: the HEV and the scientist (+%d meshes) on the player's skeleton" % extra)
+    if include_player:
+        text_sp = arms.newest(base, PLAYER_MESH)
+        player = player_target()
+        hev, _, _ = build(hl2_text('hev'), text_sp, player, keep_doom=False)
+        sci, _, _ = build(hl2_text('scientist'), text_sp, player, keep_doom=False)
+        text, extra = merge_meshes(hev, sci)
+        with open(os.path.join(mod, OUT, 'freeman_sp.md5mesh'), 'w', encoding='latin1', newline='\n') as f:
+            f.write(text)
     patch_npc_defs(base, mod)
+    import build_cinematic_neck
+    build_cinematic_neck.main(base, mod, [
+        OUT + '/freeman_cin_hev.md5mesh', OUT + '/freeman_cin_scientist.md5mesh'])
+    cinematic_attachments(base, mod)
     patch_mocap_defs(base, mod)
-    patch_player(mod)
+    if include_player:
+        patch_player(mod)
     patch_skins(base, mod)
-    world_models(base, mod, hl2_text('hev'), npc)
+    if include_player:
+        world_models(base, mod, npc)
     # the weapons in his hands cast shadows with him (their materials are only on world models; the frag's also on the
     # thrown grenade)
-    for w in sorted({w for w, _ in WORLD.values()} | set(WEAPONS.values())):
+    for w in sorted(set(WORLD.values()) | set(WEAPONS.values())):
         hl2_materials.cast_shadows(os.path.join(mod, 'materials', 'hl2_%s.mtr' % w))
 
 

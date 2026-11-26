@@ -317,6 +317,7 @@ private:
 
 	// Visual presentation
 	void					InitWorldModel( const idDeclEntityDef *def );
+	bool					checkRestoredWorldBinding = false;
 	void					MuzzleFlashLight( void );
 	void					MuzzleRise( idVec3 &origin, idMat3 &axis );
 	void					UpdateNozzleFx( void );

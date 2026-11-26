@@ -168,6 +168,7 @@ private:
 	// ladder movement
 	bool					ladder;
 	idVec3					ladderNormal;
+	float                   ladderTrimGap = -1.0f; // transient, recomputed by CheckLadder; not saved
 
 	// results of last evaluate
 	waterLevel_t			waterLevel;

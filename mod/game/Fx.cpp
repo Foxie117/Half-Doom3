@@ -487,6 +487,9 @@ void idEntityFx::Run( int time ) {
 							if ( fxaction.shakeIgnoreMaster ) {
 								ignore_ent = GetBindMaster();
 							}
+						} else if ( !idStr::Icmpn( systemName.c_str(), "fx/teleporter", 13 ) ) {
+							// Demon spawn effects shake the view and nearby props without launching the player.
+							ignore_ent = gameLocal.GetLocalPlayer();
 						}
 						// lookup the ent we are bound to?
 						gameLocal.RadiusPush( GetPhysics()->GetOrigin(), fxaction.shakeDistance, fxaction.shakeImpulse, this, ignore_ent, 1.0f, true );

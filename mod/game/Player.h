@@ -456,6 +456,9 @@ public:
 	int						hl2ZoomStart;
 	int						hl2BobLast;
 	idEntityPtr<idEntity>	hl2Charger;				// the health station being used
+	bool                    hl2ChargersReady; // transient: build native visuals after map/load completes
+	void					HL2UpdateCharger( void );
+	void					HL2StopCharger( void );
 	int						hl2ChargerOn;			// CNewWallHealth::m_iOn: 0 off, 1 started, 2 looping
 	int						hl2ChargerNext;
 	int						hl2ChargerSoundTime;

@@ -87,6 +87,8 @@ def windows(resource_dir, mod):
         widths[idx] = w
 
     yellow = '1, 0.863, 0'
+    # A fixed outline reveals black boxes on dark Doom backgrounds. Keep it literal:
+    # another gui:: alpha binding adds saved WinVars and breaks older HUD save data.
     out = '''
 //////**********************************************************************
 //  D3HL2: Half-Life 2 weapon selection (tools/build_selector.py, states from D3HL2_WeaponSelect.cpp)
@@ -103,6 +105,8 @@ def windows(resource_dir, mod):
 			visible		"gui::hl2sel_sv{s}"
 			background	"guis/assets/hl2hud/box_32x32"
 			matcolor	0, 0, 0, "gui::hl2sel_sa{s}"
+			borderSize	0.75
+			bordercolor	1, 0.863, 0, 0.28
 			windowDef HL2SelSmall{s}Num {{
 				rect		4, 2, 20, 14
 				text		"{s + 1}"
@@ -119,6 +123,8 @@ def windows(resource_dir, mod):
 			visible		"gui::hl2sel_lv{j}"
 			background	"guis/assets/hl2hud/box_112x80"
 			matcolor	0, 0, 0, "gui::hl2sel_la{j}"
+			borderSize	0.75
+			bordercolor	1, 0.863, 0, 0.28
 			windowDef HL2SelLarge{j}Num {{
 				rect		4, 2, 20, 14
 				text		"gui::hl2sel_num"

@@ -29,7 +29,7 @@ def anim_frame(text, index):
     hier = [l.split() for l in re.search(r'hierarchy \{\n(.*?)\n\}', text, re.S).group(1).strip().split('\n')]
     base = [[float(x) for x in re.findall(nums, l)] for l in
             re.search(r'baseframe \{\n(.*?)\n\}', text, re.S).group(1).strip().split('\n')]
-    frames = re.findall(r'frame \d+ \{\n(.*?)\n\}', text, re.S)
+    frames = re.findall(r'\bframe \d+ \{([^}]*)\}', text)
     data = [float(x) for x in frames[min(index, len(frames) - 1)].split()]
     out = []
     for i, h in enumerate(hier):

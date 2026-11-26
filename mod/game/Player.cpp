@@ -1001,6 +1001,8 @@ idPlayer::idPlayer() {
 	hl2QiWarnHealth			= false;
 	HL2SuitInit();
 	hl2ChargerOn			= 0;
+	hl2Charger				= NULL;
+	hl2ChargersReady         = false;
 	hl2ChargerNext			= 0;
 	hl2ChargerSoundTime		= 0;
 	hl2ChargerDenied		= false;
@@ -2082,6 +2084,7 @@ void idPlayer::Restore( idRestoreGame *savefile ) {
 	savefile->ReadInt( focusTime );
 	savefile->ReadObject( reinterpret_cast<idClass *&>( focusVehicle ) );
 	savefile->ReadUserInterface( cursor );
+	hl2ChargersReady = false;
 
 	savefile->ReadInt( oldMouseX );
 	savefile->ReadInt( oldMouseY );
@@ -4458,6 +4461,7 @@ bool idPlayer::HandleSingleGuiCommand( idEntity *entityGui, idLexer *src ) {
 	}
 
 	if ( token.Icmp( "addhealth" ) == 0 ) {
+		// Old saved GUI scripts must not bypass continuous Use charging either.
 		if ( entityGui && health < 100 ) {
 			int _health = entityGui->spawnArgs.GetInt( "gui_parm1" );
 			int amt = ( _health >= HEALTH_PER_DOSE ) ? HEALTH_PER_DOSE : _health;
@@ -5354,7 +5358,9 @@ void idPlayer::SetCurrentHeartRate( void ) {
 			soundShaderParms_t	parms;
 			memset( &parms, 0, sizeof( parms ) );
 			parms.volume = pct;
-			refSound.referenceSound->ModifySound( SND_CHANNEL_HEART, &parms );
+			if ( refSound.referenceSound ) {
+				refSound.referenceSound->ModifySound( SND_CHANNEL_HEART, &parms );
+			}
 		}
 
 		lastHeartBeat = gameLocal.time;
@@ -6202,9 +6208,30 @@ void idPlayer::AdjustBodyAngles( void ) {
 	}
 	legsAxis = idAngles( 0.0f, legsYaw, 0.0f ).ToMat3();
 	animator.SetJointAxis( hipJoint, JOINTMOD_WORLD, legsAxis );
+	// Doom's hips only parent its legs; Source's pelvis also parents the torso.
+	// Keep the upper body aimed at the view while the native legs turn to move.
+	const jointHandle_t nativeSpine = animator.GetJointHandle( "ValveBiped.Bip01_Spine" );
+	if ( nativeSpine != INVALID_JOINT ) {
+		animator.SetJointAxis( nativeSpine, JOINTMOD_WORLD, legsAxis.Transpose() );
+	}
 
 	// calculate the blending between down, straight, and up
 	frac = viewAngles.pitch / 90.0f;
+	// Native HL2DM aim matrices have weapon-specific, asymmetric pitch keys.
+	// Their middle key need not be zero. Unarmed Doom animations retain /90.
+	idVec3 aimKeys;
+	const char *aimKey = va( "hl2dm_pitch%d", currentWeapon );
+	bool hasAimKeys = spawnArgs.GetVector( aimKey, "0 0 0", aimKeys );
+	if ( !hasAimKeys ) {
+		// A development save may predate the generated matrix metadata.
+		const idDeclEntityDef *playerDef = gameLocal.FindEntityDef( GetEntityDefName(), false );
+		hasAimKeys = playerDef && playerDef->dict.GetVector( aimKey, "0 0 0", aimKeys );
+	}
+	if ( hasAimKeys && aimKeys.x < aimKeys.y && aimKeys.y < aimKeys.z ) {
+		const float pitch = idMath::ClampFloat( aimKeys.x, aimKeys.z, viewAngles.pitch );
+		frac = pitch >= aimKeys.y ? ( pitch - aimKeys.y ) / ( aimKeys.z - aimKeys.y ) :
+			( pitch - aimKeys.y ) / ( aimKeys.y - aimKeys.x );
+	}
 	if ( frac > 0.0f ) {
 		downBlend		= frac;
 		forwardBlend	= 1.0f - frac;
@@ -6750,6 +6777,7 @@ void idPlayer::Think( void ) {
 		// clear out our pain flag so we can tell if we recieve any damage between now and the next time we think
 		AI_PAIN = false;
 	}
+
 
 	// calculate the exact bobbed view position, which is used to
 	// position the view weapon, among other things

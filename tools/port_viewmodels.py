@@ -69,11 +69,11 @@ def vmt_textures(path):
     return {k.lower(): v for k, v in re.findall(r'"?(\$\w+)"?\s+"?([^"\n]*?)"?\s*\n', text)}
 
 
-def port(vpks, mod, weapon):
+def port(vpks, mod, weapon, namespace='hl2'):
     if weapon in PROPS:
         rel = PROPS[weapon]
-        out_dir = os.path.join(mod, 'models', 'md5', 'hl2', weapon)
-        prefix = 'models/hl2/' + weapon
+        out_dir = os.path.join(mod, 'models', 'md5', namespace, weapon)
+        prefix = 'models/' + namespace + '/' + weapon
     else:
         rel = 'models/weapons/' + WEAPONS[weapon]
         out_dir = os.path.join(mod, 'models', 'md5', 'weapons', 'hl2_%s_view' % weapon)
@@ -99,7 +99,7 @@ def port(vpks, mod, weapon):
             print('  no vmt for texture', tex, m.cdtextures)
 
     hl2_to_md5.main(mdl_path, out_dir, prefix)
-    hl2_materials.main(WORK, mod, prefix, 'hl2_' + weapon, *vmts)
+    hl2_materials.main(WORK, mod, prefix, namespace + '_' + weapon, *vmts)
 
 
 def main(game_dir, mod, *weapons):

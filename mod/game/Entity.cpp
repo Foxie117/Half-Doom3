@@ -773,7 +773,6 @@ void idEntity::Restore( idRestoreGame *savefile ) {
 	}
 
 	savefile->ReadInt( mpGUIState );
-
 	// restore must retrieve modelDefHandle from the renderer
 	if ( modelDefHandle != -1 ) {
 		modelDefHandle = gameRenderWorld->AddEntityDef( &renderEntity );

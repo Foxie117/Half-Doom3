@@ -355,7 +355,7 @@ def main(base, mod):
         assert text.count(old) == count, (old, text.count(old))
         text = text.replace(old, new)
     # Doom's audio log as its radio: the same panel beside the status row, yellow scrolling text, no shear
-    for name, new in (('AudioWinBG1', RADIO_BG.replace('RadioWinBG1', 'AudioWinBG1').replace('rect\t\t0, 0, 128, 30', 'rect\t\t120, -7, 128, 30')), ('AudioWinBG2', '')):
+    for name, new in (('AudioWinBG1', RADIO_BG.replace('RadioWinBG1', 'AudioWinBG1').replace('rect\t\t0, 0, 128, 30', 'rect\t\t120, 0, 128, 30')), ('AudioWinBG2', '')):
         a, b = window(name)
         text = text[:a] + new.replace('\n', nl) + text[b:]
     for name in ('AudioWin2Scroll1', 'AudioWin2Scroll2'):
@@ -372,9 +372,9 @@ def main(base, mod):
     text = text[:a] + block + text[b:]
     # the scrolling text and the wave fill the panel: Doom's window was 42 wide
     a, b = window('AudioWin2')
-    text = text[:a] + re.sub(r'rect 132, -3, 42, 20', 'rect 128, -4, 112, 14', text[a:b], count=1) + text[b:]
+    text = text[:a] + re.sub(r'rect 132, -3, 42, 20', 'rect 128, 3, 112, 14', text[a:b], count=1) + text[b:]
     a, b = window('AudioWaveForm')
-    text = text[:a] + re.sub(r'rect\s+132, 4, 43, 12', 'rect\t\t128, 8, 112, 12', text[a:b], count=1) + text[b:]
+    text = text[:a] + re.sub(r'rect\s+132, 4, 43, 12', 'rect\t\t128, 15, 112, 12', text[a:b], count=1) + text[b:]
     text = text.replace('"-18 402 248 64"', '"140 402 248 64"').replace('"-18 402 100 64"', '"140 402 100 64"')
     # "Incoming transmission" / "Playing audio log" stand still in the middle of the panel (user 2026-11-15: Doom's
     # two marquee copies, 140..210 wide in a 112 wide window, ran off it); the second copy stays empty

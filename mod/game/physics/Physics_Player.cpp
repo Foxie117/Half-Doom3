@@ -904,6 +904,13 @@ void idPhysics_Player::LadderMove( void ) {
 	if ( command.upmove ) {
 		wishvel += -0.5f * gravityNormal * scale * (float) command.upmove;
 	}
+	// A descending player cannot step down past a protruding rung while pulled
+	// into it. Keep a tiny clearance only on the trim fallback and only descending;
+	// upward movement keeps the original pull so the top ledge remains reachable.
+	if ( ladderTrimGap >= 0.0f && wishvel * gravityNormal > 0.0f ) {
+		const float approach = idMath::ClampFloat( -100.0f, 100.0f, ( 0.25f - ladderTrimGap ) * 60.0f );
+		current.velocity += ladderNormal * ( approach - current.velocity * ladderNormal );
+	}
 
 	// do strafe friction
 	idPhysics_Player::Friction();
@@ -1155,6 +1162,7 @@ void idPhysics_Player::CheckLadder( void ) {
 	idVec3		forward, start, end;
 	trace_t		trace;
 	float		tracedist;
+	ladderTrimGap = -1.0f;
 
 	if ( current.movementTime ) {
 		return;
@@ -1178,6 +1186,7 @@ void idPhysics_Player::CheckLadder( void ) {
 
 	end = current.origin + tracedist * forward;
 	gameLocal.clip.Translation( trace, current.origin, end, clipModel, clipModel->GetAxis(), clipMask, self );
+	const trace_t obstruction = trace;
 
 	// if near a surface
 	if ( trace.fraction < 1.0f ) {
@@ -1201,6 +1210,38 @@ void idPhysics_Player::CheckLadder( void ) {
 					ladderNormal = trace.c.normal;
 				}
 			}
+		}
+	}
+
+	// D3HL2: rails/rungs protrude slightly in front of several Doom ladders. The
+	// full player hull hits their metal material first, hiding the climbable brush
+	// even while pressed against it (Caverns 1 super_ladder, Delta 5's long ladder).
+	// Look between that trim at two heights. Only accept the same collision entity,
+	// within two units behind the contacted face; ordinary walls still block rays.
+	if ( ladder || obstruction.fraction >= 1.0f ) {
+		return;
+	}
+	const float reach = ( obstruction.c.point - current.origin ) * forward + 2.0f;
+	if ( reach <= 0.0f ) {
+		return;
+	}
+	for ( int height = 0; height <= 12; height += 4 ) {
+		const idVec3 pointStart = current.origin - gravityNormal * (float)height;
+		gameLocal.clip.TracePoint( trace, pointStart, pointStart + forward * reach, clipMask, self );
+		if ( trace.fraction >= 1.0f || trace.c.entityNum != obstruction.c.entityNum ||
+			!trace.c.material || !( trace.c.material->GetSurfaceFlags() & SURF_LADDER ) ||
+			idMath::Fabs( trace.c.normal * gravityNormal ) > 0.1f || trace.c.normal * forward > -0.5f ) {
+			continue;
+		}
+		const idVec3 normal = trace.c.normal;
+		const idVec3 higherStart = pointStart - gravityNormal * ( maxStepHeight * 0.75f );
+		gameLocal.clip.TracePoint( trace, higherStart, higherStart + forward * reach, clipMask, self );
+		if ( trace.fraction < 1.0f && trace.c.entityNum == obstruction.c.entityNum &&
+			trace.c.material && ( trace.c.material->GetSurfaceFlags() & SURF_LADDER ) && trace.c.normal * normal > 0.99f ) {
+			ladder = true;
+			ladderNormal = normal;
+			ladderTrimGap = Max( 0.0f, obstruction.fraction * tracedist * -( normal * forward ) );
+			return;
 		}
 	}
 }

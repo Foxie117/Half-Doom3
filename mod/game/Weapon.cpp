@@ -538,6 +538,7 @@ void idWeapon::Restore( idRestoreGame *savefile ) {
 
 	savefile->ReadObject( reinterpret_cast<idClass *&>( owner ) );
 	worldModel.Restore( savefile );
+	checkRestoredWorldBinding = true;
 
 	savefile->ReadInt( hideTime );
 	savefile->ReadFloat( hideDistance );
@@ -924,6 +925,7 @@ idWeapon::InitWorldModel
 ================
 */
 void idWeapon::InitWorldModel( const idDeclEntityDef *def ) {
+	checkRestoredWorldBinding = false;
 	idEntity *ent;
 
 	ent = worldModel.GetEntity();
@@ -2118,6 +2120,26 @@ idWeapon::PresentWeapon
 ================
 */
 void idWeapon::PresentWeapon( bool showViewModel ) {
+	// Older saves restore the world model on the weapon-specific joint.
+	// Rebind it to the wrist after the owner and weapon model have been restored.
+	if ( checkRestoredWorldBinding && weaponDef && worldModel.GetEntity() ) {
+		checkRestoredWorldBinding = false;
+		idEntity *world = worldModel.GetEntity();
+		const char *attach = weaponDef->dict.GetString( "joint_attach" );
+		if ( !idStr::Icmp( attach, "Rhand1" ) || !idStr::Icmp( attach, "Lhand1" ) ) {
+			if ( world->GetBindMaster() != owner ) {
+				InitWorldModel( weaponDef );
+				if ( IsHidden() ) {
+					world->Hide();
+				}
+			} else if ( world->GetBindJoint() != owner->GetAnimator()->GetJointHandle( attach ) ) {
+				world->BindToJoint( owner, attach, true );
+				world->GetPhysics()->SetOrigin( vec3_origin );
+				world->GetPhysics()->SetAxis( mat3_identity );
+			}
+		}
+	}
+
 	playerViewOrigin = owner->firstPersonViewOrigin;
 	playerViewAxis = owner->firstPersonViewAxis;
 

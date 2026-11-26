@@ -1,10 +1,10 @@
-"""Half-Doom 3 installer: builds the mod from the player's own Doom 3 and Half-Life 2.
+"""Half-Doom 3 installer: converts the player's Doom 3, HL2 and HL2 Deathmatch.
 
 Window:   HalfDoom3-Setup.exe
 Update:   HalfDoom3-Setup.exe --update <install dir>     (the launcher runs this; the paths come from install.ini)
-Scripted: HalfDoom3-Setup.exe --doom <dir> --hl2 <dir> --out <dir>
+Scripted: HalfDoom3-Setup.exe --doom <dir> --hl2 <dir> --hl2dm <dir> --out <dir>
 
-Nothing of either game is shipped. The games are only read; everything goes into the install folder, which then runs from anywhere.
+No source-game assets are shipped. The games are only read; everything goes into the install folder, which then runs from anywhere.
 """
 import argparse
 import configparser
@@ -26,6 +26,7 @@ import hd3version     # noqa: E402
 
 STEAM_DOOM = r'C:\Program Files (x86)\Steam\steamapps\common\Doom 3'
 STEAM_HL2 = r'C:\Program Files (x86)\Steam\steamapps\common\Half-Life 2'
+STEAM_HL2DM = r'C:\Program Files (x86)\Steam\steamapps\common\Half-Life 2 Deathmatch'
 GAME_EXE = 'HalfDoom3.exe'
 LAUNCHER_EXE = 'HalfDoom3Launcher.exe'
 INSTALL_INI = 'install.ini'
@@ -40,7 +41,7 @@ DIM = '#a6a6a6'
 ORANGE = '#ff6b26'
 ORANGE_HOT = '#ff8a50'
 RED = '#a90018'
-BUILD_STEPS = 12        # the "== name" lines of build_all and copy_base
+BUILD_STEPS = 13        # the "== name" lines of build_all and copy_base
 
 
 def check_doom(path):
@@ -62,6 +63,12 @@ def hl2_legacy(path):
     return not os.path.isdir(os.path.join(path, 'ep2'))
 
 
+def check_hl2dm(path):
+    if not os.path.isfile(os.path.join(path, 'hl2mp', 'hl2mp_pak_dir.vpk')):
+        return 'Half-Life 2 Deathmatch not found here: need hl2mp\\hl2mp_pak_dir.vpk.'
+    return None
+
+
 def copy_base(doom, out):
     """Doom 3's data goes into the install, so the folder runs from anywhere with no link to the game"""
     print('== Doom 3 data', flush=True)
@@ -79,16 +86,17 @@ def copy_base(doom, out):
 
 
 def read_install(out):
-    """(doom, hl2) recorded by an earlier install of this folder, or empty strings"""
+    """(doom, hl2, hl2dm), with an empty Deathmatch path for older installs."""
     ini = configparser.ConfigParser()
     ini.read(os.path.join(out, INSTALL_INI), encoding='utf-8')
-    return ini.get('install', 'doom', fallback=''), ini.get('install', 'hl2', fallback='')
+    return tuple(ini.get('install', name, fallback='') for name in ('doom', 'hl2', 'hl2dm'))
 
 
-def write_install(out, doom, hl2):
+def write_install(out, doom, hl2, hl2dm):
     """what the launcher's updater needs: the version and the games this folder was built from"""
     ini = configparser.ConfigParser()
-    ini['install'] = {'version': hd3version.VERSION, 'doom': os.path.abspath(doom), 'hl2': os.path.abspath(hl2)}
+    ini['install'] = {'version': hd3version.VERSION, 'doom': os.path.abspath(doom), 'hl2': os.path.abspath(hl2),
+                      'hl2dm': os.path.abspath(hl2dm)}
     with open(os.path.join(out, INSTALL_INI), 'w', encoding='utf-8') as f:
         ini.write(f)
 
@@ -108,8 +116,8 @@ def desktop_shortcut(out):
                    capture_output=True, creationflags=NO_WINDOW)
 
 
-def install(doom, hl2, out, log=print):
-    for err in (check_doom(doom), check_hl2(hl2)):
+def install(doom, hl2, hl2dm, out, log=print):
+    for err in (check_doom(doom), check_hl2(hl2), check_hl2dm(hl2dm)):
         if err:
             raise RuntimeError(err)
     work = tempfile.mkdtemp(prefix='d3inhl2_')
@@ -121,12 +129,12 @@ def install(doom, hl2, out, log=print):
     try:
         import build_all
         log('Converting the games, this takes a few minutes...')
-        build_all.main(doom, hl2, os.path.join(out, 'd3hl2'))
+        build_all.main(doom, hl2, os.path.join(out, 'd3hl2'), hl2dm)
         log('Copying the engine...')
         for f in os.listdir(os.path.join(PAYLOAD, 'game')):
             shutil.copy2(os.path.join(PAYLOAD, 'game', f), out)
         copy_base(doom, out)
-        write_install(out, doom, hl2)
+        write_install(out, doom, hl2, hl2dm)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     log('Done.')
@@ -138,7 +146,7 @@ def gui(update=None):
 
     root = tk.Tk()
     root.title('Half-Doom 3 Update' if update else 'Half-Doom 3 Setup')
-    root.geometry('640x520')
+    root.geometry('640x600')
     root.resizable(False, False)
     root.configure(bg=BG)
     root.iconbitmap(os.path.join(ART, 'icon.ico'))
@@ -167,14 +175,15 @@ def gui(update=None):
         return b
 
     fields = {}
-    old_doom, old_hl2 = read_install(update) if update else ('', '')
+    old_doom, old_hl2, old_hl2dm = read_install(update) if update else ('', '', '')
     rows = (('doom', 'Doom 3', 'Original 2004 game, patch 1.3.1. Not BFG Edition.', STEAM_DOOM),
             ('hl2', 'Half-Life 2', 'Steam beta branch steam_legacy.', STEAM_HL2),
+            ('hl2dm', 'Half-Life 2 Deathmatch', 'Current Steam version.', old_hl2dm or STEAM_HL2DM),
             ('out', 'Install to', 'Needs about 1.8 GB.', os.path.join(os.path.expanduser('~'), 'Games', 'Half-Doom 3')))
     if update:
         rows = ((rows[0][0], rows[0][1], rows[0][2], old_doom or STEAM_DOOM),
                 (rows[1][0], rows[1][1], rows[1][2], old_hl2 or STEAM_HL2),
-                ('out', 'Update', 'The installed folder: settings and saves stay.', update))
+                rows[2], ('out', 'Update', 'The installed folder: settings and saves stay.', update))
     for i, (key, label, hint, default) in enumerate(rows):
         head = tk.Frame(panel, bg=BG)
         head.grid(row=i * 2, column=0, columnspan=2, sticky='we', pady=(8 if i else 0, 2))
@@ -208,7 +217,7 @@ def gui(update=None):
 
     foot = tk.Frame(root, bg=BG)
     foot.pack(fill='x', padx=24, pady=(6, 18))
-    tk.Label(foot, text='Unofficial fan project. You need to own both games.', font=small, bg=BG, fg=DIM).pack(side='left')
+    tk.Label(foot, text='Unofficial fan project. You need to own all three games.', font=small, bg=BG, fg=DIM).pack(side='left')
 
     def say(text):
         root.after(0, lambda: status.configure(text=str(text)[:90]))
@@ -233,8 +242,8 @@ def gui(update=None):
         root.destroy()
 
     def run():
-        doom, hl2, out = (fields[k].get().strip() for k in ('doom', 'hl2', 'out'))
-        err = check_doom(doom) or check_hl2(hl2)
+        doom, hl2, hl2dm, out = (fields[k].get().strip() for k in ('doom', 'hl2', 'hl2dm', 'out'))
+        err = check_doom(doom) or check_hl2(hl2) or check_hl2dm(hl2dm)
         from launcher import game_running
         if not err and game_running(os.path.join(out, GAME_EXE)):
             err = 'Half-Doom 3 is running from this folder. Close the game first.'
@@ -260,7 +269,7 @@ def gui(update=None):
         def work():
             sys.stdout = Out()
             try:
-                install(doom, hl2, out, say)
+                install(doom, hl2, hl2dm, out, say)
                 if shortcut.get():
                     desktop_shortcut(out)
                 root.after(0, done)
@@ -278,13 +287,16 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--doom')
     p.add_argument('--hl2')
+    p.add_argument('--hl2dm', help='current Half-Life 2 Deathmatch folder')
     p.add_argument('--out')
     p.add_argument('--update', help='install folder to update (from the launcher)')
     a = p.parse_args()
-    if a.doom and a.hl2 and a.out:
+    if (a.doom or a.hl2 or a.hl2dm or a.out) and not (a.doom and a.hl2 and a.hl2dm and a.out):
+        p.error('scripted installation requires --doom, --hl2, --hl2dm and --out')
+    if a.doom and a.hl2 and a.hl2dm and a.out:
         # the windowed exe has no stderr: a failure goes to a file next to the install
         try:
-            install(a.doom, a.hl2, a.out)
+            install(a.doom, a.hl2, a.hl2dm, a.out)
         except BaseException:
             with open(a.out.rstrip('\\/') + '-install.log', 'w') as f:
                 f.write(traceback.format_exc())

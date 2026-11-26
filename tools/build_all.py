@@ -1,10 +1,10 @@
 """Build the whole d3hl2 mod folder from the player's own games.
 
-Usage: build_all.py <doom3 dir> <hl2 dir> <out mod dir>
+Usage: build_all.py <doom3 dir> <hl2 dir> <out mod dir> <hl2dm dir>
   <doom3 dir> holds base/pak000.pk4, <hl2 dir> holds hl2/hl2_pak_dir.vpk
 
 data/ of this repository (our own scripts, sound shaders, materials) is copied first; everything else comes
-from the two games: nothing of theirs is in the repository.
+from the three games: nothing of theirs is in the repository.
 """
 import glob
 import os
@@ -21,6 +21,7 @@ import build_crosshair  # noqa: E402
 import build_damage  # noqa: E402
 import build_freeman  # noqa: E402
 import build_freeman_body  # noqa: E402
+import build_hl2dm_player  # noqa: E402
 import build_hev  # noqa: E402
 import build_hl2_arms  # noqa: E402
 import build_pda  # noqa: E402
@@ -126,7 +127,9 @@ def intro(vpks, game, mod):
     build_intro.main(game, mod)
 
 
-def main(doom, hl2, mod):
+def main(doom, hl2, mod, hl2dm):
+    if not os.path.isfile(os.path.join(hl2dm, 'hl2mp', 'hl2mp_pak_dir.vpk')):
+        raise ValueError('Half-Life 2 Deathmatch folder is required (current Steam version)')
     base = os.path.join(doom, 'base')
     game = os.path.join(hl2, 'hl2')
     resource = os.path.join(game, 'resource')
@@ -169,10 +172,12 @@ def main(doom, hl2, mod):
     step('freeman')
     build_freeman.main(os.path.join(THIRDPARTY, 'freeman'), game, mod)
     build_freeman_body.main(base, mod)
+    step('deathmatch player animations')
+    build_hl2dm_player.main(hl2dm, base, mod)
     print('done', mod)
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
     main(*sys.argv[1:])
