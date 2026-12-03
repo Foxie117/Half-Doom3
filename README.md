@@ -20,11 +20,11 @@ games and builds the mod on your computer. The one exception is Gordon Freeman's
 |---|---|
 | **Doom 3** | The original 2004 game, patch **1.3.1** (`base\pak000.pk4` to `pak008.pk4`). **DOOM 3: BFG Edition and DOOM 3 (2019) do not work.** |
 | **Half-Life 2 Deathmatch** | Current Steam version (not `steam_legacy`). Required for third-person player animations and weapon mounts. |
-| **Half-Life 2** | Steam, beta branch **`steam_legacy`**. The current Steam version (20th Anniversary Update) is not supported. |
+| **Half-Life 2** | Current Steam version (normal/public branch). The older `steam_legacy` assets remain compatible. |
 
-To switch Half-Life 2 to the right branch: Steam, Half-Life 2, Properties, Betas, choose `steam_legacy`, then let it update.
+Version 1.0 supports normal Steam Half-Life 2; no beta branch is required.
 
-Windows 10 or 11, 64-bit, and about 1.8 GB of disk space. The install folder holds everything and can be moved. Saves and settings stay in `userdata` inside it.
+Windows 10 or 11, 64-bit, and about 2.2 GB of disk space, plus temporary space during conversion. The install folder holds everything and can be moved. Saves and settings stay in `userdata` inside it.
 
 ## Install
 
@@ -41,7 +41,7 @@ Windows SmartScreen may warn about the installer because it is not signed.
 
 ## Status
 
-**Version 0.8.5 beta.** Playable, not finished. See [Issues](../../issues) for what is missing or wrong.
+**Version 1.0.** See [Issues](../../issues) for known limitations and remaining checks.
 
 - All HL2 weapons with their alternate fire, including the gravity gun, on HL2's models, sounds and numbers;
   the gravity gun pulls Doom's pickups in as physics objects and throws monster shots back; from Hell on it is
@@ -60,9 +60,10 @@ Windows SmartScreen may warn about the installer because it is not signed.
 - Optional launcher (HalfDoom3Launcher.exe): graphics settings shared with the game's own Options
 - Doom 3's pickups in the world keep their look but give HL2 items; health stations stay Doom's
 
-Doom's monsters, levels and story are unchanged, and weapon balance against them is not tuned.
+Doom's monsters, levels and story are unchanged. Weapon damage is scaled for Doom's monsters;
+this is not a full port of Source movement or a guarantee of identical HL2 behaviour.
 
-Version 0.8.5 uses save format 5; saves from 0.8.4 are incompatible.
+Version 1.0 retains save format 5 from 0.8.5; saves from 0.8.4 are incompatible.
 Saves don't carry over between versions that change the save format: older saves are listed in red and don't load.
 
 ## Build from source

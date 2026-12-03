@@ -269,6 +269,7 @@ class Model:
             self.anims.append({'offset': o, 'name': r.cstr(o + r.i32(o + 4)), 'fps': r.f32(o + 8),
                                'flags': r.i32(o + 12), 'numframes': r.i32(o + 16),
                                'animblock': r.i32(o + 52), 'animindex': r.i32(o + 56),
+                               'sectionindex': r.i32(o + 80),
                                'sectionframes': r.i32(o + 84)})
 
     def _read_sequences(self):
@@ -305,23 +306,35 @@ class Model:
             return r.i16(o + (k + 1) * 2) * scale
         return r.i16(o + valid * 2) * scale
 
+    def _anim_frame_data(self, a, frame):
+        """Resolve a section and its local frame, as mstudioanimdesc_t::pAnim does."""
+        block, index = a['animblock'], a['animindex']
+        size = a['sectionframes']
+        if size:
+            if a['numframes'] > size and frame == a['numframes'] - 1:
+                section, frame = a['numframes'] // size + 1, 0
+            else:
+                section, frame = divmod(frame, size)
+            entry = a['offset'] + a['sectionindex'] + section * 8
+            block, index = self.r.i32(entry), self.r.i32(entry + 4)
+        if block == -1:
+            raise ValueError('animation block is unavailable; model needs recompilation')
+        if block == 0:
+            return self.r, a['offset'] + index, frame
+        if self.ani is None:
+            raise NotImplementedError('animation in an external .ani block, no .ani')
+        return self.ani, self.animblocks[block][0] + index, frame
+
     def decode_anim(self, ai):
         """Return frames: list (numframes) of list (bones) of (pos, quat), parent-relative."""
         r = self.r
         a = self.anims[ai]
         if a['flags'] & ANIMDESC_FRAMEANIM:
             raise NotImplementedError('frame-by-bone animation style')
-        start = a['offset'] + a['animindex']
-        if a['animblock'] != 0:
-            if self.ani is None:
-                raise NotImplementedError('animation in an external .ani block, no .ani')
-            r = self.ani
-            start = self.animblocks[a['animblock']][0] + a['animindex']
-        if a['sectionframes']:
-            raise NotImplementedError('sectioned animation')
         delta = bool(a['flags'] & STUDIO_DELTA)
         frames = []
         for f in range(a['numframes']):
+            r, start, local_frame = self._anim_frame_data(a, f)
             pose = []
             for b in self.bones:
                 if delta:
@@ -352,7 +365,7 @@ class Model:
                     ang = []
                     for c in range(3):
                         off = r.i16(data + c * 2)
-                        v = self._anim_value(data + off, f, b['rotscale'][c], r) if off > 0 else 0.0
+                        v = self._anim_value(data + off, local_frame, b['rotscale'][c], r) if off > 0 else 0.0
                         ang.append(v if delta else v + b['rot'][c])
                     quat = angle_quaternion(*ang)
                 if flags & ANIM_RAWPOS:
@@ -363,7 +376,7 @@ class Model:
                     p = []
                     for c in range(3):
                         off = r.i16(pv + c * 2)
-                        v = self._anim_value(pv + off, f, b['posscale'][c], r) if off > 0 else 0.0
+                        v = self._anim_value(pv + off, local_frame, b['posscale'][c], r) if off > 0 else 0.0
                         p.append(v if delta else v + b['pos'][c])
                     pos = tuple(p)
                 pose[bone] = (pos, quat)

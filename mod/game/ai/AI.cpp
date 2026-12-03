@@ -3403,9 +3403,6 @@ void idAI::HL2UpdateArcs( void ) {
 			arc.start = now;
 			arc.life = (int)SEC2MS( 0.25f + gameLocal.random.RandomFloat() * 0.75f );
 			arc.width = 8.0f + gameLocal.random.RandomFloat() * 6.0f;
-			if ( cvarSystem->GetCVarBool( "d3hl2_weapon_debug" ) ) {
-				gameLocal.Printf( "[D3HL2] %d arc %d from %s to %s (%.0f)\n", now, slot, arc.from.ToString( 0 ), arc.to.ToString( 0 ), tr.fraction );
-			}
 		}
 	}
 	const idMaterial *mtr = declManager->FindMaterial( "hl2/megabeam" );

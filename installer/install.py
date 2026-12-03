@@ -58,11 +58,6 @@ def check_hl2(path):
     return None
 
 
-def hl2_legacy(path):
-    """the 20th Anniversary Update merged the episodes in"""
-    return not os.path.isdir(os.path.join(path, 'ep2'))
-
-
 def check_hl2dm(path):
     if not os.path.isfile(os.path.join(path, 'hl2mp', 'hl2mp_pak_dir.vpk')):
         return 'Half-Life 2 Deathmatch not found here: need hl2mp\\hl2mp_pak_dir.vpk.'
@@ -177,9 +172,9 @@ def gui(update=None):
     fields = {}
     old_doom, old_hl2, old_hl2dm = read_install(update) if update else ('', '', '')
     rows = (('doom', 'Doom 3', 'Original 2004 game, patch 1.3.1. Not BFG Edition.', STEAM_DOOM),
-            ('hl2', 'Half-Life 2', 'Steam beta branch steam_legacy.', STEAM_HL2),
+            ('hl2', 'Half-Life 2', 'Current Steam version.', STEAM_HL2),
             ('hl2dm', 'Half-Life 2 Deathmatch', 'Current Steam version.', old_hl2dm or STEAM_HL2DM),
-            ('out', 'Install to', 'Needs about 1.8 GB.', os.path.join(os.path.expanduser('~'), 'Games', 'Half-Doom 3')))
+            ('out', 'Install to', 'Needs about 2.2 GB plus temporary conversion space.', os.path.join(os.path.expanduser('~'), 'Games', 'Half-Doom 3')))
     if update:
         rows = ((rows[0][0], rows[0][1], rows[0][2], old_doom or STEAM_DOOM),
                 (rows[1][0], rows[1][1], rows[1][2], old_hl2 or STEAM_HL2),
@@ -249,9 +244,6 @@ def gui(update=None):
             err = 'Half-Doom 3 is running from this folder. Close the game first.'
         if err:
             messagebox.showerror('Half-Doom 3', err)
-            return
-        if not hl2_legacy(hl2) and not messagebox.askyesno(
-                'Half-Doom 3', 'This Half-Life 2 is not the Steam Legacy version.\nIn Steam choose the beta branch steam_legacy.\n\nContinue anyway?'):
             return
         button.configure(state='disabled', text='Updating...' if update else 'Installing...')
         Out.steps = 0

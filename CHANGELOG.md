@@ -1,3 +1,17 @@
+# 1.0
+
+- Support normal Steam Half-Life 2 without selecting steam_legacy. Decode sectioned model animations,
+  including the RPG's separately stored last idle frame; remove the installer's legacy-branch warning.
+- Keep Doom 3 health stations; the HL2 replacement has been cancelled.
+
+First public 1.0 release. Includes the native HL2DM gameplay body, cinematic fixes, ladder fixes,
+HUD improvements and all other changes from 0.8.5 below. G-Man's existing eye glow is retained.
+Save format remains 5. Original Doom 3 1.3.1 and current HL2 Deathmatch are still required.
+
+Validation: full packaged conversion from normal Steam HL2, RPG/crossbow rendering and fire-state
+checks, and game-time intro captures through handoff. This does not constitute a complete campaign
+or all-weapons/alternate-fire playthrough. Remaining checks are tracked in Issues.
+
 # 0.8.5 beta
 
 - Gordon's gameplay body uses native Half-Life 2 Deathmatch animation bones, weapon mounts,
